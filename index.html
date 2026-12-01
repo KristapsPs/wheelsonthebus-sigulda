@@ -934,8 +934,6 @@
                     <button type="button" class="sig-tr-seg-btn is-active" data-layer="selected">Izvēlētais maršruts</button>
                     <button type="button" class="sig-tr-seg-btn" data-layer="all">Viss tīkls</button>
                   </div>
-                  <button type="button" id="sig-tr-fit" class="sig-tr-btn-outline">Rādīt visu maršrutu</button>
-                  <button type="button" id="sig-tr-nearest-btn" class="sig-tr-btn-outline">Tuvākā pietura</button>
                 </div>
               </div>
 
@@ -1481,25 +1479,7 @@
       drawMap(true);
     });
   });
-  $('sig-tr-fit').addEventListener('click', function () { fitRoute(true); });
-  $('sig-tr-nearest-btn').addEventListener('click', function () {
-    if (!navigator.geolocation) { toast('Pārlūks neatbalsta atrašanās vietu'); return; }
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      var me = [pos.coords.latitude, pos.coords.longitude], best = null, bd = 1e9;
-      D.stops.forEach(function (s) {
-        if (s.k.indexOf(S.mode === 'school' ? 's' : 'p') < 0) return;
-        var dd = Math.pow(s.la - me[0], 2) + Math.pow((s.lo - me[1]) * Math.cos(me[0] * Math.PI / 180), 2);
-        if (dd < bd) { bd = dd; best = s; }
-      });
-      if (!best || !map) return;
-      S.layer = 'all'; root.querySelectorAll('.sig-tr-seg-btn[data-layer]').forEach(function (x) { x.classList.toggle('is-active', x.dataset.layer === 'all'); });
-      drawMap(false); map.setView([best.la, best.lo], 15);
-      L.circleMarker(me, { radius: 7, color: '#2563eb', fillColor: '#2563eb', fillOpacity: 0.9, weight: 2 }).addTo(routeLayer).bindTooltip('Jūs esat šeit');
-      if (markers[best.id]) markers[best.id].openPopup();
-      toast('Tuvākā pietura: ' + best.n + ' (~' + Math.round(Math.sqrt(bd) * 111) + ' km)');
-    }, function () { toast('Atrašanās vieta nav pieejama'); }, { timeout: 8000 });
-  });
-
+  
   function setMob(v) {
     root.querySelectorAll('.sig-tr-mob-tab').forEach(function (x) { x.classList.toggle('is-active', x.dataset.mobView === v); });
     $('sig-tr-sidebar-col').classList.toggle('sig-tr-mob-hidden', v === 'map');

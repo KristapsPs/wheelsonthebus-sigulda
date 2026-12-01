@@ -11,7 +11,7 @@ Interaktīvs sabiedriskā transporta un skolēnu autobusu saraksts ar karti sada
 - Filtri pēc dienām, kategorijām un pagastiem, meklēšana
 - Brauciena plānotājs "No pieturas → Uz pieturu" ar tuvākajiem reisiem
 - Reisa laika josla un pilnā laiku tabula
-- Leaflet karte: maršruta līnija, visu pieturu tīkls, pieturas logs ar visiem maršrutiem un nākamajiem laikiem, tuvākā pietura
+- Leaflet karte: maršruta līnija, visu pieturu tīkls, pieturas logs ar visiem maršrutiem un nākamajiem laikiem
 
 ## Datu avoti (ielasīti 01.12.2026)
 
