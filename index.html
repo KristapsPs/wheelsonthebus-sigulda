@@ -934,7 +934,7 @@
                     <button type="button" class="sig-tr-seg-btn is-active" data-layer="selected">Izvēlētais maršruts</button>
                     <button type="button" class="sig-tr-seg-btn" data-layer="all">Viss tīkls</button>
                   </div>
-                  <button type="button" id="sig-tr-fit" class="sig-tr-btn-outline">Iekadrēt maršrutu</button>
+                  <button type="button" id="sig-tr-fit" class="sig-tr-btn-outline">Rādīt visu maršrutu</button>
                   <button type="button" id="sig-tr-nearest-btn" class="sig-tr-btn-outline">Tuvākā pietura</button>
                 </div>
               </div>
@@ -1367,10 +1367,15 @@
     $('sig-tr-map-caption').textContent = r ? (S.layer === 'all' ? 'Visu ' + (S.mode === 'school' ? 'skolēnu autobusu' : 'sabiedriskā transporta') + ' maršrutu tīkls · izcelts: ' : 'Maršruts: ') +
       (r.kind === 'school' ? r.area + ' ' + r.num : 'Nr. ' + r.num) + ' · ' + (r.dirs[S.dir] || r.dirs[0]).name : '';
   }
-  function fitRoute() {
+  function fitRoute(animate) {
     var r = curRoute(); if (!map || !r) return;
     var pts = (r.dirs[S.dir] || r.dirs[0]).coords.filter(Boolean);
-    if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 15 });
+    if (!pts.length) return;
+    var b = L.latLngBounds(pts);
+    if (animate) {
+      if (map.getBounds().contains(b) && map.getZoom() >= map.getBoundsZoom(b, false, L.point(56, 56)) - 1) { toast('Maršruts jau ir redzams viss'); return; }
+      map.flyToBounds(b, { padding: [28, 28], maxZoom: 15, duration: 0.7 });
+    } else map.fitBounds(b, { padding: [28, 28], maxZoom: 15 });
   }
   function focusStop(i) {
     var r = curRoute(); if (!map || !r) return;
@@ -1476,7 +1481,7 @@
       drawMap(true);
     });
   });
-  $('sig-tr-fit').addEventListener('click', fitRoute);
+  $('sig-tr-fit').addEventListener('click', function () { fitRoute(true); });
   $('sig-tr-nearest-btn').addEventListener('click', function () {
     if (!navigator.geolocation) { toast('Pārlūks neatbalsta atrašanās vietu'); return; }
     navigator.geolocation.getCurrentPosition(function (pos) {
