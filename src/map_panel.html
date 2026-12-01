@@ -1,0 +1,30 @@
+            <!-- Interaktīvā pieturu un maršrutu karte -->
+            <div class="sig-tr-panel" id="sig-tr-map-panel">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+                <div>
+                  <h3 style="margin:0; font-size:15.5px; font-weight:700;">Maršruta un pieturu karte</h3>
+                  <p style="margin:2px 0 0; font-size:12.5px; color:var(--sig-muted);">Uzklikšķiniet uz pieturas, lai redzētu visus maršrutus un nākamos atiešanas laikus tajā.</p>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <div class="sig-tr-segmented" role="group" aria-label="Kartes slānis">
+                    <button type="button" class="sig-tr-seg-btn is-active" data-layer="selected">Izvēlētais maršruts</button>
+                    <button type="button" class="sig-tr-seg-btn" data-layer="all">Viss tīkls</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sig-tr-map-box">
+                <div id="sig-tr-map" class="sig-tr-map-canvas" aria-label="Interaktīvā maršrutu karte"></div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:10px;">
+                <div style="display:flex; flex-wrap:wrap; gap:16px; font-size:12px; color:var(--sig-muted);">
+                  <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:18px; height:4px; border-radius:4px; background:#f36613; display:inline-block;"></span>Sabiedriskais transports</span>
+                  <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:18px; height:4px; border-radius:4px; background:#1f6f64; display:inline-block;"></span>Skolēnu autobuss</span>
+                  <span style="display:inline-flex; align-items:center; gap:6px;"><span style="width:10px; height:10px; border-radius:99px; border:2.5px solid #463229; background:#fff; display:inline-block;"></span>Pietura</span>
+                </div>
+                <a class="sig-tr-btn-outline" href="https://geo.sigulda.lv/marsruti/" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Skolēnu autobusi reāllaikā ↗</a>
+              </div>
+              <p id="sig-tr-map-caption" style="margin:8px 0 0; font-size:12px; color:var(--sig-muted);"></p>
+            </div>
+
