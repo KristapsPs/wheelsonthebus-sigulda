@@ -8,7 +8,7 @@ Interaktīvs sabiedriskā transporta un skolēnu autobusu saraksts ar karti sada
 ## Iespējas
 
 - Pārslēdzējs **Sabiedriskais transports (17 VTU maršruti) / Skolēnu autobusi (39 maršruti)**
-- Filtri pēc dienām, kategorijām un pagastiem, meklēšana, saglabātie maršruti
+- Filtri pēc dienām, kategorijām un pagastiem, meklēšana
 - Brauciena plānotājs "No pieturas → Uz pieturu" ar tuvākajiem reisiem
 - Reisa laika josla un pilnā laiku tabula
 - Leaflet karte: maršruta līnija, visu pieturu tīkls, pieturas logs ar visiem maršrutiem un nākamajiem laikiem, tuvākā pietura

@@ -779,14 +779,6 @@
                 <span id="sig-tr-context-label">Visas dienas</span>
               </span>
             </div>
-            <div style="display:inline-flex; flex-wrap:wrap; align-items:center; gap:5px; font-size:12px; color:var(--sig-muted);">
-              <span>Salīdzināt laiku:</span>
-              <button type="button" class="sig-tr-time-btn is-active" data-ref-time="now">Tagad</button>
-              <button type="button" class="sig-tr-time-btn" data-ref-time="07:00">07:00</button>
-              <button type="button" class="sig-tr-time-btn" data-ref-time="10:00">10:00</button>
-              <button type="button" class="sig-tr-time-btn" data-ref-time="13:00">13:00</button>
-              <button type="button" class="sig-tr-time-btn" data-ref-time="17:00">17:00</button>
-            </div>
           </div>
 
           <div class="sig-tr-planner-grid">
@@ -845,7 +837,6 @@
               <button type="button" class="sig-tr-cat-pill" data-cat="parish">Pagasti</button>
               <button type="button" class="sig-tr-cat-pill" data-cat="regional">Rīga un reģions</button>
               <button type="button" class="sig-tr-cat-pill" data-cat="school">Skolas dienu reisi</button>
-              <button type="button" class="sig-tr-cat-pill" data-cat="fav" id="sig-tr-fav-tab">★ Saglabātie</button>
             </div>
           </div>
 
@@ -898,7 +889,6 @@
                 </div>
 
                 <div style="display:flex; align-items:center; gap:8px;">
-                  <button type="button" id="sig-tr-active-fav" class="sig-tr-btn-outline" title="Saglabāt izlasē">★ Saglabāt</button>
                   <button type="button" id="sig-tr-print" class="sig-tr-btn-outline">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
                     <span>Drukāt</span>
@@ -1082,7 +1072,6 @@
   function routeMatches(r) {
     if (r.kind !== S.mode) return false;
     if (S.mode === 'school') return (S.area === 'all' || r.area === S.area) && commonMatch(r);
-    if (S.cat === 'fav' && favs.indexOf(r.id) < 0) return false;
     if (['city', 'parish', 'regional'].indexOf(S.cat) >= 0 && r.cat !== S.cat) return false;
     if (S.cat === 'school' && !r.dirs.some(function (d) { return d.trips.some(function (t) { return t.d === 'S'; }); })) return false;
     return commonMatch(r);
@@ -1135,7 +1124,7 @@
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="sig-tr-num' + (sch ? ' is-school' : '') + '">' + esc(r.num) + '</span>' +
         '<span class="sig-tr-day-badge">' + badge + '</span></div>' +
-        '<button type="button" class="sig-tr-fav-btn' + (fav ? ' is-fav' : '') + '" data-fav="' + r.id + '" aria-label="Saglabāt izlasē">' + (fav ? '★' : '☆') + '</button></div>' +
+        '</div>' +
         '<div style="font-size:13.5px;font-weight:700;margin:6px 0 6px;line-height:1.35;">' + esc(r.name) + '</div>' + sub + tag + '</div>';
     }).join('');
     return list;
@@ -1155,7 +1144,6 @@
     $('sig-tr-active-title').textContent = r.name;
     $('sig-tr-active-desc').innerHTML = esc(r.note) + ' <a href="' + r.pdf + '" target="_blank" rel="noopener noreferrer" style="color:var(--sig-orange);font-weight:600;text-decoration:none;">' +
       (r.pdf.indexOf('geo.') >= 0 ? 'Autobusi reāllaikā (geo.sigulda.lv) ↗' : 'Oficiālais saraksts PDF ↗') + '</a>';
-    $('sig-tr-active-fav').textContent = favs.indexOf(r.id) >= 0 ? '★ Saglabāts' : '☆ Saglabāt';
 
     var partial = r.dirs.some(function (d) { return d.trips.some(function (t) { return t.p; }); });
     var notice = $('sig-tr-route-notice');
@@ -1537,7 +1525,6 @@
   }
   root.querySelectorAll('.sig-tr-mode-btn').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
 
-  $('sig-tr-active-fav').addEventListener('click', function () { if (S.route) toggleFav(S.route); });
   $('sig-tr-print').addEventListener('click', function () { try { window.print(); } catch (e) { toast('Drukāšana šeit nav pieejama'); } });
 
   // ---------- Prototipa rāmis ----------
@@ -1559,6 +1546,10 @@
   $('sig-tr-mode-count-school').textContent = SCHOOL.length;
   setMode('public');
   setMob('schedule');
+  setInterval(function () {
+    var d = new Date(), r = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (r !== S.ref) { S.ref = r; renderContext(); renderList(); renderAB(); }
+  }, 30000);
   if (window.L) initMap(); else window.addEventListener('load', initMap);
 })();
 
