@@ -1,0 +1,90 @@
+{
+ "_info": "Maršrutu nosaukumi, kategorijas un PDF saites. Rediģē izstrādātājs. Kategorijas: city, parish, regional.",
+ "routes": {
+  "3111": {
+   "name": "Sigulda–Ķipari",
+   "cat": "city",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Kipari-NR.3111.pdf"
+  },
+  "3112": {
+   "name": "Sigulda–Turaida–Krimulda",
+   "cat": "city",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Turaida-Krimulda-NR.3112-1.pdf"
+  },
+  "3113": {
+   "name": "Sigulda–Kaķīškalns–Institūts–Sigulda",
+   "cat": "city",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Kakiskalns-Instituts-Sigulda-NR.3113-1.pdf"
+  },
+  "3117": {
+   "name": "Sigulda–Saltavots–Pelītes–Sigulda",
+   "cat": "city",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Saltavots-Pelites-Sigulda-NR.3117.pdf"
+  },
+  "5087": {
+   "name": "Sigulda–Jūdaži–More–Eglaine",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Judazi-More-Eglaine-NR.5087.pdf"
+  },
+  "5591": {
+   "name": "Sigulda–Mālpils",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Malpils-NR.5591.pdf"
+  },
+  "5607": {
+   "name": "Sigulda–Nurmiži",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Nurmizi-NR.5607-1.pdf"
+  },
+  "5610": {
+   "name": "Nītaure–Ķēči–More–Nītaure",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Nitaure-Keci-More-Nitaure-NR.5610.pdf"
+  },
+  "5612": {
+   "name": "Sigulda–Krimulda–Ragana–Rīga",
+   "cat": "regional",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Krimulda-Ragana-Riga-NR.5612-1.pdf"
+  },
+  "5624": {
+   "name": "Stīveri–Skola–Sigulda–Stīveri",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Stiveri-Skola-Sigulda-Stiver-NR.5624.pdf"
+  },
+  "6251": {
+   "name": "Rīga–Ropaži–Tumšupe–Allaži–Sigulda",
+   "cat": "regional",
+   "pdf": "https://sigulda.lv/media/uploads/Riga-Zakumuiza-Ropazi-Tumsupe-Allazi-Sigulda-NR.6251.pdf"
+  },
+  "6255": {
+   "name": "Rīga–Sigulda",
+   "cat": "regional",
+   "pdf": "https://sigulda.lv/media/uploads/Riga-Sigulda-NR.6255.pdf"
+  },
+  "6261": {
+   "name": "Sigulda–Inciems–Ragana–Sigulda",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Inciems-Ragana-Sigulda-NR.6261.pdf"
+  },
+  "6321": {
+   "name": "Sigulda–Allažmuiža",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Allazmuiza-NR.6321.pdf"
+  },
+  "6645": {
+   "name": "Sigulda–Institūts–Jūdaži–Mednieki",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Instituts-Judazi-Mednieki-NR.6645.pdf"
+  },
+  "6876": {
+   "name": "Sigulda–Allaži–Mālpils",
+   "cat": "parish",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Allazi-Malpils-NR.6876.pdf"
+  },
+  "7175": {
+   "name": "Limbaži–Lēdurga–Lode–Inciems–Sigulda",
+   "cat": "regional",
+   "pdf": "https://sigulda.lv/media/uploads/Limbazi%E2%80%93Ledurga%E2%80%93Lode%E2%80%93Inciems%E2%80%93Sigulda-Nr.7175-22.pdf"
+  }
+ }
+}

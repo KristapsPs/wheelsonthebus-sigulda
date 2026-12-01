@@ -3,7 +3,7 @@
 Interaktīvs sabiedriskā transporta un skolēnu autobusu saraksts ar karti sadaļai
 [sigulda.lv › Sabiedrība › Satiksme › Sabiedriskais transports](https://sigulda.lv/sabiedriba/satiksme/).
 
-- **Strādājošs prototips:** https://kristapsps.github.io/sigulda-transports/
+- **Strādājošs prototips:** https://kristapsps.github.io/wheelsonthebus-sigulda/
 - **Statuss:** funkcionāls prototips ar reāliem datiem. Dokuments paredzēts programmētājam, kurš to ievieš sigulda.lv.
 - **Datu stāvoklis:** ielasīti 01.12.2026. VTU saraksts spēkā no 07.12.2026, skolēnu autobusi 2026./27. m.g.
 
@@ -199,6 +199,11 @@ Laika vērtības: `"HH:MM"` precīzs · `"HH:--"` aptuvens (zināma tikai stunda
 ---
 
 ## 7. Ieviešana produkcijā - uzdevumi programmētājam
+
+### 7.0. WordPress spraudnis (gatavs paraugs)
+Mapē [`wordpress-plugin/`](wordpress-plugin/) ir gatavs, testēts spraudņa paraugs, kas jau realizē 7.1. punktus 1-4 un 6:
+automātisku ATD GTFS importu (WP-Cron), dienu tipus pēc skolēnu brīvdienu kalendāra, flīžu servisa iestatījumu,
+moduli bez prototipa rāmja un iztīrītu kodu. Instalācija, drošības apraksts un testi: [`wordpress-plugin/README.md`](wordpress-plugin/README.md).
 
 ### 7.1. Obligāti
 1. **Automātiska datu atjaunošana.** Servera darbs (cron, 1× dienā ~04:00) lejupielādē ATD GTFS ZIP, atlasa Siguldas maršrutus un ģenerē `data.json`. Loģika jau ir `tools/build_data.py`, tā jāpielāgo darbam ar pilnu GTFS ZIP, nevis izvilkumu. `data.json` jāielādē ar `fetch()`, nevis jāiebūvē HTML.

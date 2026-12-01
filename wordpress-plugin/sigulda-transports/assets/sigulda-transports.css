@@ -1,0 +1,453 @@
+/*! Sigulda Transports - moduļa stili. Visi noteikumi attiecas tikai uz #sigulda-transport-app un .sig-tr-* klasēm. */
+#sigulda-transport-app {
+      --sig-brown: #463229;
+      --sig-muted: #6e5f58;
+      --sig-sand: #f5f2ed;
+      --sig-border: #e6dfd7;
+      --sig-border-strong: #d5cbc0;
+      --sig-white: #ffffff;
+      --sig-orange: #f36613;
+      --sig-orange-hover: #d95308;
+      --sig-orange-soft: #fff4ed;
+      --sig-orange-border: #f8c5a6;
+      --sig-school: #1f6f64;
+      --sig-school-soft: #eef8f6;
+      --sig-school-border: #b3dfd8;
+      --sig-amber-bg: #fdf6e7;
+      --sig-amber-border: #f0cf88;
+      --sig-amber-text: #7a4b00;
+      --sig-green-bg: #edf7f0;
+      --sig-green-text: #1c6b39;
+      --sig-ease: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      --sig-shadow-sm: 0 4px 16px rgba(70, 50, 41, 0.05);
+      --sig-shadow-md: 0 14px 36px rgba(70, 50, 41, 0.14);
+    }
+    /* ==========================================================================
+       AUTONOMAIS SABIEDRISKĀ TRANSPORTA MODULIS (#sigulda-transport-app .sig-tr-*)
+       ========================================================================== */
+    .sig-tr-root {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--sig-brown);
+      background: #ffffff;
+      padding: 26px 24px 36px;
+      box-sizing: border-box;
+      line-height: 1.5;
+    }
+    .sig-tr-root *, .sig-tr-root *::before, .sig-tr-root *::after { box-sizing: border-box; }
+    .sig-tr-wrap { max-width: 1280px; margin: 0 auto; }
+
+    .sig-tr-filter-card {
+      background: var(--sig-sand);
+      border: 1px solid var(--sig-border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      margin-bottom: 22px;
+    }
+
+    .sig-tr-top-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--sig-border);
+    }
+    .sig-tr-live-badge {
+      display: inline-flex; align-items: center; gap: 7px;
+      background: #ffffff; border: 1px solid var(--sig-border);
+      padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .sig-tr-pulse-dot {
+      width: 8px; height: 8px; border-radius: 999px; background: var(--sig-orange); display: inline-block;
+    }
+    .sig-tr-time-btn {
+      border: 1px solid var(--sig-border-strong); background: #ffffff; color: var(--sig-brown);
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 4px 9px;
+      border-radius: 999px; cursor: pointer; font-variant-numeric: tabular-nums;
+    }
+    .sig-tr-time-btn.is-active { background: var(--sig-brown); border-color: var(--sig-brown); color: #ffffff; }
+
+    .sig-tr-planner-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1.1fr;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 1080px) {
+      .sig-tr-planner-grid { grid-template-columns: 1fr auto 1fr auto; }
+      .sig-tr-search-cell { grid-column: 1 / -1; }
+    }
+    @media (max-width: 680px) {
+      .sig-tr-planner-grid { grid-template-columns: 1fr; }
+      .sig-tr-swap-cell { display: flex; justify-content: center; }
+    }
+
+    .sig-tr-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--sig-brown); margin-bottom: 5px; }
+    .sig-tr-field { position: relative; display: flex; align-items: center; }
+    .sig-tr-field-icon { position: absolute; left: 11px; pointer-events: none; color: var(--sig-muted); }
+    .sig-tr-select, .sig-tr-input {
+      width: 100%; height: 42px; background: #ffffff; border: 1px solid var(--sig-border-strong);
+      border-radius: 11px; padding: 0 32px 0 34px; font-family: inherit; font-size: 13.5px;
+      font-weight: 500; color: var(--sig-brown); outline: none; appearance: none;
+    }
+    .sig-tr-select:focus, .sig-tr-input:focus {
+      border-color: var(--sig-orange);
+      box-shadow: 0 0 0 3px rgba(243, 102, 19, 0.14);
+    }
+    .sig-tr-chevron { position: absolute; right: 11px; pointer-events: none; color: var(--sig-muted); font-size: 12px; }
+    .sig-tr-swap-btn {
+      width: 42px; height: 42px; border-radius: 11px; border: 1px solid var(--sig-border-strong);
+      background: #ffffff; color: var(--sig-brown); font-size: 16px; cursor: pointer;
+    }
+    .sig-tr-swap-btn:hover { border-color: var(--sig-orange); color: var(--sig-orange); background: var(--sig-orange-soft); }
+    .sig-tr-reset-btn {
+      height: 42px; padding: 0 14px; border-radius: 11px; border: 1px solid var(--sig-border-strong);
+      background: #ffffff; color: var(--sig-muted); font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .sig-tr-reset-btn:hover { border-color: var(--sig-orange); color: var(--sig-orange); }
+    .sig-tr-clear-x {
+      position: absolute; right: 8px; width: 24px; height: 24px; border: none; border-radius: 999px;
+      background: var(--sig-sand); color: var(--sig-muted); font-size: 12px; cursor: pointer; display: none;
+      align-items: center; justify-content: center;
+    }
+    .sig-tr-clear-x.is-visible { display: inline-flex; }
+
+    .sig-tr-ab-summary {
+      margin-top: 12px; background: var(--sig-orange-soft); border: 1px solid var(--sig-orange-border);
+      border-radius: 11px; padding: 9px 13px; display: none; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 8px; font-size: 13px;
+    }
+    .sig-tr-ab-summary.is-visible { display: flex; }
+
+    .sig-tr-filters-row {
+      margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--sig-border);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .sig-tr-pill-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .sig-tr-day-pill, .sig-tr-cat-pill {
+      border: 1px solid var(--sig-border-strong); background: #ffffff; color: var(--sig-brown);
+      font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 13px;
+      border-radius: 999px; cursor: pointer; transition: all var(--sig-ease); white-space: nowrap;
+    }
+    .sig-tr-day-pill:hover, .sig-tr-cat-pill:hover { border-color: var(--sig-orange); color: var(--sig-orange); }
+    .sig-tr-day-pill.is-active { background: var(--sig-orange); border-color: var(--sig-orange); color: #ffffff; }
+    .sig-tr-cat-pill.is-active { background: var(--sig-brown); border-color: var(--sig-brown); color: #ffffff; }
+    .sig-tr-cat-pill[data-cat="school"].is-active { background: var(--sig-school); border-color: var(--sig-school); }
+
+    .sig-tr-holiday-alert {
+      margin-top: 10px; background: var(--sig-amber-bg); border: 1px solid var(--sig-amber-border);
+      color: var(--sig-amber-text); border-radius: 11px; padding: 9px 13px; font-size: 12.5px; display: none;
+    }
+    .sig-tr-holiday-alert.is-visible { display: block; }
+
+    /* Mobilais lipīgais pārslēdzējs [ Saraksts | Karte ] */
+    .sig-tr-mob-switch {
+      display: none;
+      position: sticky;
+      top: var(--sig-tr-sticky-top, 8px);
+      z-index: 150;
+      margin-bottom: 14px;
+      background: var(--sig-sand);
+      border: 1px solid var(--sig-border-strong);
+      border-radius: 999px;
+      padding: 4px;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      box-shadow: var(--sig-shadow-sm);
+    }
+    @media (max-width: 960px) {
+      .sig-tr-mob-switch { display: grid; }
+      .sig-tr-mob-hidden { display: none !important; }
+    }
+
+    .sig-tr-mob-tab {
+      border: none; background: transparent; color: var(--sig-brown);
+      font-family: inherit; font-size: 13px; font-weight: 700; padding: 8px 12px;
+      border-radius: 999px; cursor: pointer;
+    }
+    .sig-tr-mob-tab.is-active { background: var(--sig-orange); color: #ffffff; }
+
+    /* 2 kolonnu darba virsma */
+    .sig-tr-main-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .sig-tr-main-grid { grid-template-columns: 1fr; } }
+
+    .sig-tr-sidebar {
+      background: #ffffff;
+      border: 1px solid var(--sig-border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: var(--sig-shadow-sm);
+    }
+    .sig-tr-route-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+      max-height: 760px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .sig-tr-route-card {
+      background: #ffffff;
+      border: 1px solid var(--sig-border);
+      border-radius: 13px;
+      padding: 11px 13px;
+      cursor: pointer;
+      transition: all var(--sig-ease);
+    }
+    .sig-tr-route-card:hover { border-color: var(--sig-orange-border); background: var(--sig-sand); }
+    .sig-tr-route-card.is-selected {
+      background: var(--sig-orange-soft);
+      border-color: var(--sig-orange);
+      box-shadow: 0 5px 14px rgba(243, 102, 19, 0.09);
+    }
+    .sig-tr-route-card.is-school.is-selected {
+      background: var(--sig-school-soft);
+      border-color: var(--sig-school);
+    }
+
+    .sig-tr-num {
+      display: inline-flex; align-items: center;
+      font-weight: 700; font-size: 12.5px; color: var(--sig-orange);
+      background: var(--sig-orange-soft); border: 1px solid var(--sig-orange-border);
+      padding: 2px 9px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    }
+    .sig-tr-route-card.is-selected .sig-tr-num { background: var(--sig-orange); border-color: var(--sig-orange); color: #ffffff; }
+    .sig-tr-num.is-school { color: var(--sig-school); background: var(--sig-school-soft); border-color: var(--sig-school-border); }
+    .sig-tr-route-card.is-school.is-selected .sig-tr-num.is-school { background: var(--sig-school); border-color: var(--sig-school); color: #ffffff; }
+
+    .sig-tr-fav-btn {
+      border: none; background: transparent; cursor: pointer;
+      font-size: 16px; line-height: 1; padding: 2px 4px;
+      color: #c5b9ae; transition: color var(--sig-ease), transform var(--sig-ease);
+    }
+    .sig-tr-fav-btn:hover { transform: scale(1.15); color: var(--sig-orange); }
+    .sig-tr-fav-btn.is-fav { color: var(--sig-orange); }
+
+    .sig-tr-day-badge {
+      font-size: 11px; font-weight: 600; color: var(--sig-muted);
+      background: var(--sig-sand); border: 1px solid var(--sig-border);
+      padding: 2px 7px; border-radius: 999px;
+    }
+    .sig-tr-next-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      font-size: 11.5px; font-weight: 600; padding: 2px 8px;
+      border-radius: 999px; font-variant-numeric: tabular-nums;
+    }
+    .sig-tr-next-tag.is-live { background: var(--sig-green-bg); color: var(--sig-green-text); }
+    .sig-tr-next-tag.is-muted { background: var(--sig-sand); color: var(--sig-muted); }
+    .sig-tr-next-tag.is-amber { background: var(--sig-amber-bg); color: var(--sig-amber-text); }
+
+    /* Labā darba virsma */
+    .sig-tr-workspace { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+    .sig-tr-panel {
+      background: #ffffff; border: 1px solid var(--sig-border); border-radius: 18px;
+      padding: 22px 24px; box-shadow: var(--sig-shadow-sm); min-width: 0;
+    }
+
+    .sig-tr-btn-outline {
+      border: 1px solid var(--sig-border-strong); background: #ffffff; color: var(--sig-brown);
+      font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 7px 13px;
+      border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: all var(--sig-ease);
+    }
+    .sig-tr-btn-outline:hover { border-color: var(--sig-orange); color: var(--sig-orange); }
+
+    .sig-tr-segmented {
+      display: inline-flex; flex-wrap: wrap; background: var(--sig-sand);
+      border: 1px solid var(--sig-border-strong); border-radius: 999px; padding: 3px; gap: 3px;
+    }
+    .sig-tr-seg-btn {
+      border: none; background: transparent; color: var(--sig-muted);
+      font-family: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 13px;
+      border-radius: 999px; cursor: pointer; white-space: nowrap;
+    }
+    .sig-tr-seg-btn.is-active { background: var(--sig-orange); color: #ffffff; }
+
+    .sig-tr-notice {
+      margin-top: 12px; padding: 10px 14px; border-radius: 11px; font-size: 13px;
+    }
+    .sig-tr-notice.is-amber { background: var(--sig-amber-bg); border: 1px solid var(--sig-amber-border); color: var(--sig-amber-text); }
+    .sig-tr-notice.is-school { background: var(--sig-school-soft); border: 1px solid var(--sig-school-border); color: var(--sig-school); }
+
+    .sig-tr-dir-tabs {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 14px;
+    }
+    .sig-tr-dir-btn {
+      display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 11px;
+      border: 1px solid var(--sig-border); background: var(--sig-sand); color: var(--sig-brown);
+      font-family: inherit; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer;
+    }
+    .sig-tr-dir-btn.is-active { background: #ffffff; border-color: var(--sig-orange); box-shadow: 0 3px 10px rgba(243, 102, 19, 0.1); }
+
+    .sig-tr-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .sig-tr-chip {
+      border: 1px solid var(--sig-border-strong); background: var(--sig-sand); border-radius: 11px;
+      padding: 8px 12px; min-width: 120px; text-align: left; cursor: pointer; font-family: inherit;
+    }
+    .sig-tr-chip:hover { border-color: var(--sig-orange); background: #ffffff; }
+    .sig-tr-chip.is-selected { background: var(--sig-brown); border-color: var(--sig-brown); color: #ffffff; }
+    .sig-tr-chip.is-dim { opacity: 0.42; }
+    .sig-tr-chip-time {
+      font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+      display: flex; align-items: center; justify-content: space-between; gap: 7px;
+    }
+    .sig-tr-chip-sub { font-size: 11px; font-weight: 600; color: var(--sig-muted); margin-top: 2px; }
+    .sig-tr-chip.is-selected .sig-tr-chip-sub { color: #e6dfd7; }
+
+    .sig-tr-dots { display: inline-flex; align-items: center; gap: 2.5px; }
+    .sig-tr-dot { width: 5.5px; height: 5.5px; border-radius: 999px; background: #cfc6bc; }
+    .sig-tr-dot.is-on { background: var(--sig-orange); }
+    .sig-tr-chip.is-selected .sig-tr-dot { background: rgba(255, 255, 255, 0.25); }
+    .sig-tr-chip.is-selected .sig-tr-dot.is-on { background: #ff985a; }
+
+    /* Laika josla */
+    .sig-tr-stage-head {
+      background: var(--sig-sand); border: 1px solid var(--sig-border); border-radius: 9px;
+      padding: 7px 12px; font-size: 12px; font-weight: 700; color: var(--sig-brown); margin: 12px 0 5px;
+    }
+    .sig-tr-stop-row {
+      display: grid; grid-template-columns: 56px 24px 1fr auto; align-items: center;
+      gap: 8px; padding: 7px 9px; border-radius: 9px; cursor: pointer;
+    }
+    .sig-tr-stop-row:hover { background: var(--sig-sand); }
+    .sig-tr-stop-row.is-ab-mid { background: rgba(243, 102, 19, 0.07); }
+    .sig-tr-stop-row.is-ab-end { background: var(--sig-orange-soft); outline: 1.5px solid var(--sig-orange); }
+    .sig-tr-stop-row.is-skipped { opacity: 0.46; }
+    .sig-tr-stop-time { font-weight: 700; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+    .sig-tr-rail { display: flex; align-items: center; justify-content: center; position: relative; height: 100%; }
+    .sig-tr-rail-line { position: absolute; top: -10px; bottom: -10px; width: 2.5px; background: var(--sig-border-strong); z-index: 1; }
+    .sig-tr-stop-row.is-return .sig-tr-rail-line { background: var(--sig-brown); }
+    .sig-tr-stop-row:first-child .sig-tr-rail-line { top: 50%; }
+    .sig-tr-stop-row:last-child .sig-tr-rail-line { bottom: 50%; }
+    .sig-tr-rail-dot {
+      width: 10px; height: 10px; border-radius: 999px; background: #ffffff;
+      border: 3px solid var(--sig-orange); position: relative; z-index: 2;
+    }
+    .sig-tr-stop-row.is-return .sig-tr-rail-dot { border-color: var(--sig-brown); }
+    .sig-tr-stop-row.is-terminal .sig-tr-rail-dot {
+      width: 13px; height: 13px; background: var(--sig-orange); border-color: #ffffff; box-shadow: 0 0 0 2px var(--sig-orange);
+    }
+
+    /* Pilnā laiku tabula */
+    .sig-tr-matrix-wrap { overflow-x: auto; border: 1px solid var(--sig-border); border-radius: 11px; margin-top: 12px; }
+    .sig-tr-matrix { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 480px; font-variant-numeric: tabular-nums; }
+    .sig-tr-matrix th, .sig-tr-matrix td { padding: 8px 11px; border-bottom: 1px solid var(--sig-border); text-align: center; }
+    .sig-tr-matrix th:first-child, .sig-tr-matrix td:first-child {
+      position: sticky; left: 0; background: #ffffff; text-align: left; z-index: 3; border-right: 1px solid var(--sig-border); min-width: 175px;
+    }
+    .sig-tr-matrix thead th { background: var(--sig-sand); vertical-align: bottom; }
+    .sig-tr-matrix thead th:first-child { background: var(--sig-sand); z-index: 4; }
+    .sig-tr-matrix tbody tr:hover td { background: var(--sig-sand); cursor: pointer; }
+
+    /* Karte */
+    .sig-tr-map-box { border-radius: 13px; border: 1px solid var(--sig-border); overflow: hidden; background: var(--sig-sand); }
+    .sig-tr-map-canvas { height: 420px; width: 100%; z-index: 1; }
+    .sig-tr-pin {
+      border-radius: 999px; background: #ffffff; border: 3px solid var(--sig-orange);
+      box-shadow: 0 2px 5px rgba(70, 50, 41, 0.25);
+    }
+    .sig-tr-pin.is-return { border-color: var(--sig-brown); }
+    .sig-tr-pin.is-school { border-color: var(--sig-school); }
+    .sig-tr-popup-btn {
+      display: inline-flex; align-items: center; gap: 4px; margin: 3px 4px 0 0;
+      padding: 3px 8px; border-radius: 999px; border: 1px solid var(--sig-orange-border);
+      background: var(--sig-orange-soft); color: var(--sig-brown); font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .sig-tr-popup-btn:hover { background: var(--sig-orange); color: #ffffff; border-color: var(--sig-orange); }
+
+
+    .sig-tr-toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--sig-brown); color: #ffffff;
+      padding: 10px 15px; border-radius: 11px; font-size: 13px; font-weight: 500;
+      box-shadow: var(--sig-shadow-md); opacity: 0; pointer-events: none; transition: opacity var(--sig-ease); z-index: 2000;
+    }
+    .sig-tr-toast.is-visible { opacity: 1; }
+
+
+    /* ---------- Papildinājumi: režīmi, karte, uznirstošie logi ---------- */
+    .sig-tr-mode-switch { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin-bottom:12px; background:var(--sig-sand); border:1px solid var(--sig-border-strong); border-radius:14px; }
+    .sig-tr-mode-btn { border:none; background:transparent; color:var(--sig-brown); font-family:inherit; font-size:12.5px; font-weight:700; line-height:1.25; padding:10px 8px; border-radius:10px; cursor:pointer; transition:all var(--sig-ease); }
+    .sig-tr-mode-btn span { display:inline-block; margin-left:3px; font-size:11px; font-weight:700; padding:1px 6px; border-radius:999px; background:rgba(70,50,41,.08); }
+    .sig-tr-mode-btn:hover { color:var(--sig-orange); }
+    .sig-tr-mode-btn.is-active { background:var(--sig-orange); color:#fff; box-shadow:0 3px 10px rgba(243,102,19,.22); }
+    .sig-tr-mode-btn.is-active span { background:rgba(255,255,255,.25); }
+    .sig-tr-mode-btn[data-mode="school"].is-active { background:var(--sig-school); box-shadow:0 3px 10px rgba(31,111,100,.22); }
+    #sig-tr-area-bar .sig-tr-cat-pill.is-active { background:var(--sig-school); border-color:var(--sig-school); color:#fff; }
+    .sig-tr-data-note { margin-top:10px; font-size:12px; color:var(--sig-muted); }
+    .sig-tr-data-note a { color:var(--sig-orange); text-decoration:none; font-weight:600; }
+    .sig-tr-stop-row.is-school .sig-tr-rail-dot { border-color:var(--sig-school); }
+    .sig-tr-stop-row.is-school.is-terminal .sig-tr-rail-dot { background:var(--sig-school); box-shadow:0 0 0 2px var(--sig-school); }
+    .sig-tr-maplink { border:none; background:transparent; color:var(--sig-orange); font-family:inherit; font-size:12px; font-weight:700; cursor:pointer; padding:4px 6px; border-radius:7px; white-space:nowrap; }
+    .sig-tr-maplink:hover { background:var(--sig-orange-soft); }
+    .sig-tr-ab-tag { display:inline-block; margin-left:4px; font-size:10.5px; font-weight:700; color:#fff; background:var(--sig-orange); padding:1px 6px; border-radius:999px; vertical-align:1px; }
+    .sig-tr-map-fallback { display:flex; align-items:center; justify-content:center; height:100%; font-size:13px; color:var(--sig-muted); }
+    .sig-tr-tiles { filter: saturate(.55) sepia(.12) brightness(1.03); }
+
+    /* Leaflet 1.9.4 pamatstili (iebūvēti, lai nav ārēja CSS faila) */
+    #sigulda-transport-app .leaflet-pane,#sigulda-transport-app .leaflet-tile,#sigulda-transport-app .leaflet-marker-icon,#sigulda-transport-app .leaflet-marker-shadow,#sigulda-transport-app .leaflet-tile-container,#sigulda-transport-app .leaflet-pane>svg,#sigulda-transport-app .leaflet-pane>canvas,#sigulda-transport-app .leaflet-zoom-box,#sigulda-transport-app .leaflet-image-layer,#sigulda-transport-app .leaflet-layer{position:absolute;left:0;top:0}
+    #sigulda-transport-app .leaflet-container{overflow:hidden;font-family:inherit;background:#efe9e2;outline-offset:1px;-webkit-tap-highlight-color:transparent}
+    #sigulda-transport-app .leaflet-tile,#sigulda-transport-app .leaflet-marker-icon,#sigulda-transport-app .leaflet-marker-shadow{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+    #sigulda-transport-app .leaflet-tile::selection{background:transparent}
+    #sigulda-transport-app .leaflet-container .leaflet-tile{max-width:none!important;max-height:none!important;width:auto;padding:0}
+    #sigulda-transport-app .leaflet-container img.leaflet-tile{mix-blend-mode:plus-lighter}
+    #sigulda-transport-app .leaflet-tile{visibility:hidden}#sigulda-transport-app .leaflet-tile-loaded{visibility:inherit}
+    #sigulda-transport-app .leaflet-zoom-box{width:0;height:0;box-sizing:border-box;z-index:800}
+    #sigulda-transport-app .leaflet-pane{z-index:400}#sigulda-transport-app .leaflet-tile-pane{z-index:200}#sigulda-transport-app .leaflet-overlay-pane{z-index:400}#sigulda-transport-app .leaflet-shadow-pane{z-index:500}#sigulda-transport-app .leaflet-marker-pane{z-index:600}#sigulda-transport-app .leaflet-tooltip-pane{z-index:650}#sigulda-transport-app .leaflet-popup-pane{z-index:700}#sigulda-transport-app .leaflet-map-pane canvas{z-index:100}#sigulda-transport-app .leaflet-map-pane svg{z-index:200}
+    #sigulda-transport-app .leaflet-control{position:relative;z-index:800;pointer-events:visiblePainted;pointer-events:auto;float:left;clear:both}
+    #sigulda-transport-app .leaflet-top,#sigulda-transport-app .leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}
+    #sigulda-transport-app .leaflet-top{top:0}#sigulda-transport-app .leaflet-right{right:0}#sigulda-transport-app .leaflet-bottom{bottom:0}#sigulda-transport-app .leaflet-left{left:0}
+    #sigulda-transport-app .leaflet-right .leaflet-control{float:right}#sigulda-transport-app .leaflet-top .leaflet-control{margin-top:10px}#sigulda-transport-app .leaflet-bottom .leaflet-control{margin-bottom:10px}#sigulda-transport-app .leaflet-left .leaflet-control{margin-left:10px}#sigulda-transport-app .leaflet-right .leaflet-control{margin-right:10px}
+    #sigulda-transport-app .leaflet-fade-anim .leaflet-popup{opacity:0;transition:opacity .2s linear}#sigulda-transport-app .leaflet-fade-anim .leaflet-map-pane .leaflet-popup{opacity:1}
+    #sigulda-transport-app .leaflet-zoom-animated{transform-origin:0 0}
+    #sigulda-transport-app .leaflet-zoom-anim .leaflet-zoom-animated{transition:transform .25s cubic-bezier(0,0,.25,1)}
+    #sigulda-transport-app .leaflet-zoom-anim .leaflet-tile,#sigulda-transport-app .leaflet-pan-anim .leaflet-tile{transition:none}
+    #sigulda-transport-app .leaflet-zoom-anim .leaflet-zoom-hide{visibility:hidden}
+    #sigulda-transport-app .leaflet-interactive{cursor:pointer}
+    #sigulda-transport-app .leaflet-grab{cursor:grab}#sigulda-transport-app .leaflet-dragging .leaflet-grab,#sigulda-transport-app .leaflet-dragging .leaflet-grab .leaflet-interactive{cursor:grabbing}
+    #sigulda-transport-app .leaflet-marker-icon,#sigulda-transport-app .leaflet-marker-shadow,#sigulda-transport-app .leaflet-image-layer,#sigulda-transport-app .leaflet-pane>svg path,#sigulda-transport-app .leaflet-tile-container{pointer-events:none}
+    #sigulda-transport-app .leaflet-marker-icon.leaflet-interactive,#sigulda-transport-app .leaflet-image-layer.leaflet-interactive,#sigulda-transport-app .leaflet-pane>svg path.leaflet-interactive{pointer-events:visiblePainted;pointer-events:auto}
+    #sigulda-transport-app .leaflet-bar{box-shadow:0 2px 8px rgba(70,50,41,.16);border-radius:10px;border:1px solid var(--sig-border-strong);overflow:hidden}
+    #sigulda-transport-app .leaflet-bar a{background:#fff;border-bottom:1px solid var(--sig-border);width:32px;height:32px;line-height:32px;display:block;text-align:center;text-decoration:none;color:var(--sig-brown);font:700 17px/32px Inter,sans-serif}
+    #sigulda-transport-app .leaflet-bar a:hover{background:var(--sig-sand);color:var(--sig-orange)}
+    #sigulda-transport-app .leaflet-bar a:last-child{border-bottom:none}
+    #sigulda-transport-app .leaflet-bar a.leaflet-disabled{cursor:default;color:#bbb}
+    #sigulda-transport-app .leaflet-control-attribution{background:rgba(255,255,255,.85);margin:0;padding:0 6px;font-size:10.5px;color:var(--sig-muted);border-top-left-radius:6px}
+    #sigulda-transport-app .leaflet-control-attribution a{color:var(--sig-muted)}
+    #sigulda-transport-app .leaflet-popup{position:absolute;text-align:center;margin-bottom:20px}
+    #sigulda-transport-app .leaflet-popup-content-wrapper{padding:1px;text-align:left;border-radius:14px;background:#fff;color:var(--sig-brown);box-shadow:0 14px 36px rgba(70,50,41,.2);border:1px solid var(--sig-border)}
+    #sigulda-transport-app .leaflet-popup-content{margin:12px 14px;line-height:1.4;font-size:13px;min-height:1px}
+    #sigulda-transport-app .leaflet-popup-tip-container{width:40px;height:20px;position:absolute;left:50%;margin-top:-1px;margin-left:-20px;overflow:hidden;pointer-events:none}
+    #sigulda-transport-app .leaflet-popup-tip{width:17px;height:17px;padding:1px;margin:-10px auto 0;pointer-events:auto;transform:rotate(45deg);background:#fff;box-shadow:0 3px 14px rgba(0,0,0,.2)}
+    #sigulda-transport-app .leaflet-container a.leaflet-popup-close-button{position:absolute;top:4px;right:4px;border:none;text-align:center;width:24px;height:24px;font:18px/24px Tahoma,Verdana,sans-serif;color:var(--sig-muted);text-decoration:none;background:transparent}
+    #sigulda-transport-app .leaflet-container a.leaflet-popup-close-button:hover{color:var(--sig-orange)}
+    #sigulda-transport-app .leaflet-tooltip{position:absolute;padding:4px 8px;background:#fff;border:1px solid var(--sig-border);border-radius:8px;color:var(--sig-brown);font-size:12px;font-weight:600;white-space:nowrap;user-select:none;pointer-events:none;box-shadow:0 3px 10px rgba(70,50,41,.14)}
+    #sigulda-transport-app .leaflet-tooltip-top:before,#sigulda-transport-app .leaflet-tooltip-bottom:before,#sigulda-transport-app .leaflet-tooltip-left:before,#sigulda-transport-app .leaflet-tooltip-right:before{position:absolute;pointer-events:none;border:6px solid transparent;background:transparent;content:""}
+    #sigulda-transport-app .leaflet-tooltip-top{margin-top:-6px}#sigulda-transport-app .leaflet-tooltip-top:before{bottom:0;margin-bottom:-12px;border-top-color:#fff;left:50%;margin-left:-6px}
+
+    /* Pieturas uznirstošais logs */
+    .sig-tr-pop { max-height:300px; overflow-y:auto; padding-right:4px; }
+    .sig-tr-pop-title { font-size:15px; font-weight:700; margin:0 18px 6px 0; }
+    .sig-tr-pop-group { font-size:11px; font-weight:700; color:var(--sig-muted); margin:10px 0 4px; padding-top:8px; border-top:1px solid var(--sig-border); }
+    .sig-tr-pop-row { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; padding:5px 0; }
+    .sig-tr-pop-dir { font-size:12px; font-weight:600; line-height:1.3; }
+    .sig-tr-pop-times { font-weight:500; color:var(--sig-muted); font-size:11.5px; font-variant-numeric:tabular-nums; }
+    .sig-tr-pop-times strong { color:var(--sig-brown); }
+    .sig-tr-pop .sig-tr-num { white-space:nowrap; }
+
+  
+/* Aizsardzība pret WP tēmas globālajiem stiliem (tikai moduļa iekšienē) */
+#sigulda-transport-app button { text-transform: none; letter-spacing: normal; line-height: 1.25; min-height: 0; box-shadow: none; }
+#sigulda-transport-app select, #sigulda-transport-app input { margin: 0; max-width: 100%; }
+#sigulda-transport-app table { margin: 0; }
+#sigulda-transport-app h2, #sigulda-transport-app h3 { font-family: inherit; text-transform: none; letter-spacing: normal; }
+#sigulda-transport-app .leaflet-container img { max-width: none !important; }
+@media print {
+  #sigulda-transport-app .sig-tr-filter-card, #sigulda-transport-app .sig-tr-sidebar, #sigulda-transport-app .sig-tr-mob-switch,
+  #sigulda-transport-app #sig-tr-map-panel, #sigulda-transport-app .sig-tr-btn-outline, #sigulda-transport-app .sig-tr-toast { display: none !important; }
+  #sigulda-transport-app .sig-tr-main-grid { display: block !important; }
+  #sigulda-transport-app #sig-tr-timeline-block, #sigulda-transport-app #sig-tr-matrix-block { display: block !important; }
+}

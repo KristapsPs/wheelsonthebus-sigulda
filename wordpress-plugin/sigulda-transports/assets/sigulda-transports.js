@@ -1,0 +1,587 @@
+/*!
+ * Sigulda Transports - sabiedriskā transporta un skolēnu autobusu modulis.
+ * Drošība: dati DOM tiek ievietoti tikai caur esc() vai textContent; nav dinamiskas koda izpildes;
+ * konfigurācija tiek nolasīta no data-config atribūta (nav inline skriptu, CSP draudzīgs).
+ */
+(function () {
+  'use strict';
+  var root = document.getElementById('sigulda-transport-app');
+  if (!root) return;
+  var CFG = {};
+  try { CFG = JSON.parse(root.getAttribute('data-config') || '{}'); } catch (e) { CFG = {}; }
+  // Datu URL atļauts tikai no tās pašas izcelsmes (uploads mape).
+  var dataUrl = null;
+  try { dataUrl = new URL(CFG.dataUrl, window.location.href); } catch (e) { dataUrl = null; }
+  if (!dataUrl || dataUrl.origin !== window.location.origin) { showLoadError(); return; }
+  fetch(dataUrl.href, { credentials: 'same-origin', cache: 'no-cache' })
+    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(function (D) {
+      if (!D || !Array.isArray(D.public) || !Array.isArray(D.school) || !Array.isArray(D.stops)) throw new Error('format');
+      start(D);
+    })
+    .catch(showLoadError);
+
+  function showLoadError() {
+    var box = document.createElement('div');
+    box.className = 'sig-tr-notice is-amber';
+    box.setAttribute('role', 'alert');
+    box.textContent = 'Kustības sarakstu šobrīd neizdevās ielādēt. Lūdzu, izmantojiet 1188.lv vai zvaniet 80700030.';
+    var w = root.querySelector('.sig-tr-wrap');
+    if (w) w.insertBefore(box, w.firstChild);
+  }
+  // Atļauj tikai https saites (piem., PDF); citādi atgriež tukšu virkni.
+  function safeUrl(u) { try { var x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } }
+
+  // Stingra datu validācija: katram laukam atļautais formāts; viss pārējais tiek atmests.
+  var TIME_RE = /^([01]\d|2[0-9]):([0-5]\d|--)$/, MASK_RE = /^[1-7]{1,7}$/, DATE_RE = /^\d{8}$/;
+  function str(v, max) { return typeof v === 'string' ? v.slice(0, max || 200) : ''; }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function coord(c) { return Array.isArray(c) && num(c[0]) !== null && num(c[1]) !== null && Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180 ? [c[0], c[1]] : null; }
+  function cleanRoute(r) {
+    if (!r || typeof r !== 'object' || !Array.isArray(r.dirs)) return null;
+    return {
+      id: str(r.id, 60), num: str(r.num, 20), name: str(r.name), kind: r.kind === 'school' ? 'school' : 'public',
+      cat: ['city', 'parish', 'regional', 'school'].indexOf(r.cat) >= 0 ? r.cat : 'parish',
+      area: str(r.area, 60), school: str(r.school, 120), pdf: safeUrl(r.pdf), src: str(r.src, 60), note: str(r.note, 400),
+      dirs: r.dirs.filter(function (d) { return d && Array.isArray(d.stops) && Array.isArray(d.trips); }).map(function (d) {
+        var n = Math.min(d.stops.length, 200);
+        return {
+          name: str(d.name), stops: d.stops.slice(0, n).map(function (x) { return str(x, 120); }),
+          sid: (Array.isArray(d.sid) ? d.sid : []).slice(0, n).map(function (x) { return Number.isInteger(x) ? x : null; }),
+          coords: (Array.isArray(d.coords) ? d.coords : []).slice(0, n).map(coord),
+          trips: d.trips.slice(0, 500).filter(function (t) { return t && Array.isArray(t.t); }).map(function (t) {
+            return {
+              d: ['X', 'S', 'H'].indexOf(t.d) >= 0 ? t.d : 'X', m: MASK_RE.test(t.m) ? t.m : '1234567',
+              from: DATE_RE.test(t.from || '') ? t.from : '', lbl: str(t.lbl, 30), p: t.p === true,
+              t: t.t.slice(0, n).map(function (v) { return TIME_RE.test(v) ? v : null; })
+            };
+          }).filter(function (t) { return t.t.some(Boolean); })
+        };
+      }).filter(function (d) { return d.trips.length; })
+    };
+  }
+  function cleanData(D) {
+    return {
+      public: D.public.map(cleanRoute).filter(Boolean).filter(function (r) { return r.dirs.length; }),
+      school: D.school.map(cleanRoute).filter(Boolean).filter(function (r) { return r.dirs.length; }),
+      stops: D.stops.filter(function (s) { return s && Number.isInteger(s.id); }).map(function (s) {
+        return { id: s.id, n: str(s.n, 120), la: num(s.la) || 0, lo: num(s.lo) || 0, k: /^[ps]{1,2}$/.test(s.k) ? s.k : 'p' };
+      })
+    };
+  }
+
+  function start(D) {
+    D = cleanData(D);
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var norm = function (s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
+  var ex = function (t) { return !!t && t.indexOf('-') < 0; };
+  var toMin = function (t) { var p = t.split(':'); return +p[0] * 60 + (ex(t) ? +p[1] : 0); };
+  var firstT = function (tr) { for (var i = 0; i < tr.t.length; i++) if (ex(tr.t[i])) return tr.t[i]; return '00:00'; };
+  var lastT = function (tr) { for (var i = tr.t.length - 1; i >= 0; i--) if (ex(tr.t[i])) return tr.t[i]; return '00:00'; };
+
+  var PUBLIC = D.public, SCHOOL = D.school, ROUTES = PUBLIC.concat(SCHOOL);
+  var STOP = {}; D.stops.forEach(function (s) { STOP[s.id] = s; });
+  var AREAS = SCHOOL.reduce(function (a, r) { if (a.indexOf(r.area) < 0) a.push(r.area); return a; }, []);
+  var CAT_LABEL = { city: 'Pilsēta', parish: 'Pagasti', regional: 'Rīga un reģions' };
+  var MASK = { '234': 'Ot, Tr, Ce', '4': 'Ceturtdienās', '1234567': 'Katru dienu', '123456': 'Pr–Se', '12345': 'Pr–Pk', '1234': 'Pr–Ce', '1345': 'Pr, Tr–Pk', '67': 'S, Sv', '6': 'Sestdienās', '7': 'Svētdienās', '2': 'Otrdienās' };
+  var COLORS = { public: '#f36613', school: '#1f6f64' };
+
+  function dayLabel(t) {
+    if (t.d === 'S') return 'Skolas dienās' + (t.lbl && t.lbl !== 'Pr–Pk' ? ' (' + t.lbl + ')' : '');
+    if (t.d === 'H') return 'Skolēnu brīvdienās';
+    var l = MASK[t.m] || t.m;
+    if (t.from) l += ', no ' + t.from.slice(6, 8) + '.' + t.from.slice(4, 6) + '.';
+    return l;
+  }
+  function dayShort(t) {
+    if (t.d === 'S') return t.lbl && t.lbl !== 'Pr–Pk' ? t.lbl : 'Skolas d.';
+    if (t.d === 'H') return 'Sk. brīvd.';
+    return (MASK[t.m] || t.m) + (t.from ? '*' : '');
+  }
+
+  var now = new Date();
+  var S = {
+    mode: 'public', area: 'all', day: 'all', cat: 'vtu', q: '', from: '', to: '',
+    ref: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'),
+    route: null, dir: 0, trip: -1, view: 'timeline', layer: 'selected'
+  };
+
+  function dayOk(t) {
+    if (S.day === 'weekday') return t.d !== 'H' && /[1-5]/.test(t.m);
+    if (S.day === 'weekend') return /[67]/.test(t.m);
+    if (S.day === 'holiday') return t.d !== 'S' && /[1-5]/.test(t.m);
+    return true;
+  }
+  function abOnDir(dir) {
+    if (!S.from || !S.to) return null;
+    var a = dir.stops.indexOf(S.from);
+    if (a < 0) return null;
+    var b = dir.stops.indexOf(S.to, a + 1);
+    return b < 0 ? null : [a, b];
+  }
+  function isSchoolRoute(r) { return r.kind === 'school' || r.dirs.every(function (d) { return d.trips.every(function (t) { return t.d !== 'X'; }); }); }
+  function commonMatch(r) {
+    if (!r.dirs.some(function (d) { return d.trips.some(dayOk); })) return false;
+    if (S.q) {
+      var hay = norm(r.num + ' ' + r.name + ' ' + (r.area || '') + ' ' + (r.school || '') + ' ' + r.dirs.map(function (d) { return d.stops.join(' '); }).join(' '));
+      if (hay.indexOf(norm(S.q)) < 0) return false;
+    }
+    if (S.from && S.to) { if (!r.dirs.some(abOnDir)) return false; }
+    else if (S.from || S.to) {
+      var st = S.from || S.to;
+      if (!r.dirs.some(function (d) { return d.stops.indexOf(st) >= 0; })) return false;
+    }
+    return true;
+  }
+  function routeMatches(r) {
+    if (r.kind !== S.mode) return false;
+    if (S.mode === 'school') return (S.area === 'all' || r.area === S.area) && commonMatch(r);
+    if (['city', 'parish', 'regional'].indexOf(S.cat) >= 0 && r.cat !== S.cat) return false;
+    if (S.cat === 'school' && !r.dirs.some(function (d) { return d.trips.some(function (t) { return t.d === 'S'; }); })) return false;
+    return commonMatch(r);
+  }
+  function nextDeparture(r) {
+    var ref = toMin(S.ref), best = null;
+    r.dirs.forEach(function (d) {
+      var ab = abOnDir(d);
+      if (S.from && S.to && !ab) return;
+      d.trips.forEach(function (t) {
+        if (!dayOk(t)) return;
+        var tt = ab ? t.t[ab[0]] : firstT(t);
+        if (!ex(tt)) return;
+        var m = toMin(tt);
+        if (m >= ref && (!best || m < best.m)) best = { m: m, t: tt };
+      });
+    });
+    return best;
+  }
+  function byId(id) { return ROUTES.filter(function (r) { return r.id === id; })[0]; }
+  function curRoute() { return byId(S.route); }
+
+  // ---------- Pieturu izvēlnes ----------
+  function fillStops() {
+    var set = {};
+    ROUTES.forEach(function (r) { if (r.kind !== S.mode) return; r.dirs.forEach(function (d) { d.stops.forEach(function (s) { set[s] = 1; }); }); });
+    var opts = Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'lv'); })
+      .map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('');
+    $('sig-tr-from').innerHTML = '<option value="">Izvēlieties pieturu</option>' + opts;
+    $('sig-tr-to').innerHTML = '<option value="">Izvēlieties pieturu</option>' + opts;
+    $('sig-tr-from').value = S.from; $('sig-tr-to').value = S.to;
+  }
+
+  // ---------- Maršrutu saraksts ----------
+  function renderList() {
+    var list = ROUTES.filter(routeMatches);
+    $('sig-tr-route-count').textContent = list.length + (list.length === 1 ? ' maršruts' : ' maršruti');
+    if (!list.length) {
+      $('sig-tr-route-list').innerHTML = '<div style="padding:14px;font-size:13px;color:var(--sig-muted);">Neviens maršruts neatbilst filtriem.</div>';
+      return list;
+    }
+    $('sig-tr-route-list').innerHTML = list.map(function (r) {
+      var nx = nextDeparture(r), sch = isSchoolRoute(r);
+      var badge = r.kind === 'school' ? esc(r.area) : (sch ? 'Skolas reisi' : CAT_LABEL[r.cat]);
+      var sub = r.kind === 'school' && r.school ? '<div style="font-size:12px;color:var(--sig-muted);margin:-2px 0 7px;">Skola: ' + esc(r.school) + '</div>' : '';
+      var tag = nx
+        ? '<span class="sig-tr-next-tag is-live">● ' + nx.t + (S.from && S.to ? ' no ' + esc(S.from) : '') + '</span>'
+        : '<span class="sig-tr-next-tag is-muted">Pēc ' + S.ref + ' vairs nav reisu</span>';
+      return '<div class="sig-tr-route-card' + (sch ? ' is-school' : '') + (S.route === r.id ? ' is-selected' : '') + '" data-route="' + esc(r.id) + '" role="button" tabindex="0">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="sig-tr-num' + (sch ? ' is-school' : '') + '">' + esc(r.num) + '</span>' +
+        '<span class="sig-tr-day-badge">' + badge + '</span></div>' +
+        '</div>' +
+        '<div style="font-size:13.5px;font-weight:700;margin:6px 0 6px;line-height:1.35;">' + esc(r.name) + '</div>' + sub + tag + '</div>';
+    }).join('');
+    return list;
+  }
+
+  // ---------- Kustības saraksta panelis ----------
+  function visibleTrips(dir) { return dir.trips.map(function (t, i) { return { t: t, i: i }; }).filter(function (x) { return dayOk(x.t); }); }
+
+  function renderPanel() {
+    var r = curRoute();
+    if (!r) return;
+    var sch = isSchoolRoute(r);
+    var num = $('sig-tr-active-num');
+    num.textContent = r.kind === 'school' ? r.area + (r.num !== '–' ? ' Nr. ' + r.num : '') : 'Nr. ' + r.num;
+    num.style.background = num.style.borderColor = sch ? 'var(--sig-school)' : 'var(--sig-orange)';
+    $('sig-tr-active-carrier').textContent = r.kind === 'school' ? 'Pašvaldības skolēnu autobuss' + (r.school ? ' · ' + r.school : '') : 'SIA “VTU Valmiera” · ' + r.src;
+    $('sig-tr-active-title').textContent = r.name;
+    $('sig-tr-active-desc').innerHTML = esc(r.note) + (safeUrl(r.pdf) ? ' <a href="' + esc(safeUrl(r.pdf)) + '" target="_blank" rel="noopener noreferrer" style="color:var(--sig-orange);font-weight:600;text-decoration:none;">' +
+      (r.pdf.indexOf('geo.') >= 0 ? 'Autobusi reāllaikā (geo.sigulda.lv) ↗' : 'Oficiālais saraksts PDF ↗') + '</a>' : '');
+
+    var partial = r.dirs.some(function (d) { return d.trips.some(function (t) { return t.p; }); });
+    var notice = $('sig-tr-route-notice');
+    if (partial) {
+      notice.style.display = 'block'; notice.className = 'sig-tr-notice is-amber';
+      notice.innerHTML = '<strong>Aptuveni laiki:</strong> daļai pieturu avotā norādīta tikai stunda (piem., 15:--) vai laiks nav norādīts. Pie mājām autobuss brauc pēc vajadzības, tāpēc precīzs laiks var atšķirties.';
+    } else notice.style.display = 'none';
+
+    if (S.dir >= r.dirs.length) S.dir = 0;
+    $('sig-tr-dir-tabs').innerHTML = r.dirs.length < 2 ? '' : r.dirs.map(function (d, i) {
+      return '<button type="button" class="sig-tr-dir-btn' + (i === S.dir ? ' is-active' : '') + '" data-dir="' + i + '">' +
+        '<span style="color:var(--sig-orange);">' + (d.stops[0] === d.stops[d.stops.length - 1] ? '↺' : '→') + '</span>' +
+        '<span>' + esc(d.name) + '<br><span style="font-weight:500;color:var(--sig-muted);font-size:11.5px;">' + d.trips.length + (d.trips.length === 1 ? ' reiss' : ' reisi') + ' · ' + d.stops.length + ' pieturas</span></span></button>';
+    }).join('');
+
+    var dir = r.dirs[S.dir], vt = visibleTrips(dir), ab = abOnDir(dir);
+    var pill = $('sig-tr-ab-pill');
+    if (ab) { pill.style.display = 'inline-block'; pill.textContent = S.from + ' → ' + S.to; } else pill.style.display = 'none';
+
+    if (!vt.length) {
+      $('sig-tr-chips').innerHTML = '<div style="font-size:13px;color:var(--sig-muted);">Izvēlētajā dienu režīmā šajā virzienā reisu nav.</div>';
+      $('sig-tr-trip-meta').innerHTML = ''; $('sig-tr-timeline-rows').innerHTML = '';
+      renderMatrix(dir, vt, ab); drawMap(); return;
+    }
+    var refM = toMin(S.ref);
+    if (!vt.some(function (x) { return x.i === S.trip; })) {
+      var nx = vt.filter(function (x) { var tt = ab ? x.t.t[ab[0]] : firstT(x.t); return tt && toMin(tt) >= refM; })[0];
+      S.trip = (nx || vt[0]).i;
+    }
+    $('sig-tr-chips').innerHTML = vt.map(function (x) {
+      var tt = ab ? x.t.t[ab[0]] : firstT(x.t);
+      var past = tt && toMin(tt) < refM;
+      return '<button type="button" class="sig-tr-chip' + (x.i === S.trip ? ' is-selected' : '') + (past && x.i !== S.trip ? ' is-dim' : '') + '" data-trip="' + (+x.i) + '">' +
+        '<div class="sig-tr-chip-time">' + (tt || '—') + '</div><div class="sig-tr-chip-sub">' + esc(dayShort(x.t)) + '</div></button>';
+    }).join('');
+
+    var trip = dir.trips[S.trip], first = firstT(trip), last = lastT(trip);
+    var lastAny = trip.t.filter(Boolean).slice(-1)[0] || last;
+    var abTxt = ab && ex(trip.t[ab[0]]) && ex(trip.t[ab[1]]) ? ' · Posmā: <strong>' + trip.t[ab[0]] + '–' + trip.t[ab[1]] + '</strong> (' + (toMin(trip.t[ab[1]]) - toMin(trip.t[ab[0]])) + ' min)' : '';
+    $('sig-tr-trip-meta').innerHTML = '<span><strong>' + esc(dayLabel(trip)) + '</strong> · ' + first + '–' + lastAny + (lastAny === last && toMin(last) > toMin(first) ? ' (' + (toMin(last) - toMin(first)) + ' min)' : '') + abTxt + '</span>' +
+      '<span>Avots: ' + esc(r.src) + '</span>';
+
+    var hasGap = false;
+    $('sig-tr-timeline-rows').innerHTML = dir.stops.map(function (s, i) {
+      var t = trip.t[i];
+      if (!t) hasGap = true;
+      var cls = 'sig-tr-stop-row';
+      if (i === 0 || i === dir.stops.length - 1) cls += ' is-terminal';
+      if (sch) cls += ' is-school';
+      if (ab) { if (i === ab[0] || i === ab[1]) cls += ' is-ab-end'; else if (i > ab[0] && i < ab[1]) cls += ' is-ab-mid'; }
+      if (!t && !trip.p) cls += ' is-skipped';
+      var onMap = dir.coords[i] ? '<button type="button" class="sig-tr-maplink" data-map-stop="' + i + '">Kartē ›</button>' : '';
+      return '<div class="' + cls + '" data-stop="' + esc(s) + '" title="Klikšķiniet, lai izvēlētos kā sākuma vai galapunktu">' +
+        '<span class="sig-tr-stop-time"' + (t && !ex(t) ? ' style="color:var(--sig-muted);"' : '') + '>' + (t || (trip.p ? '··' : '—')) + '</span>' +
+        '<span class="sig-tr-rail"><span class="sig-tr-rail-line"></span><span class="sig-tr-rail-dot"></span></span>' +
+        '<span style="font-size:13.5px;font-weight:' + (i === 0 || i === dir.stops.length - 1 ? 700 : 500) + ';">' + esc(s) +
+        (s === S.from ? ' <span class="sig-tr-ab-tag">No</span>' : s === S.to ? ' <span class="sig-tr-ab-tag">Uz</span>' : '') + '</span>' + onMap + '</div>';
+    }).join('') + (hasGap ? '<div style="font-size:11.5px;color:var(--sig-muted);margin-top:6px;">' + (trip.p ? '·· laiks avotā nav norādīts · 15:-- aptuvens laiks (tikai stunda)' : '— šis reiss pieturā neapstājas') + '</div>' : '');
+
+    renderMatrix(dir, vt, ab);
+    drawMap();
+  }
+
+  function renderMatrix(dir, vt, ab) {
+    if (!vt.length) { $('sig-tr-matrix-container').innerHTML = ''; return; }
+    var head = '<tr><th>Pietura</th>' + vt.map(function (x) {
+      return '<th data-trip="' + (+x.i) + '" style="cursor:pointer;' + (x.i === S.trip ? 'color:var(--sig-orange);' : '') + '">' + firstT(x.t) +
+        '<div style="font-size:10.5px;font-weight:600;color:var(--sig-muted);">' + esc(dayShort(x.t)) + '</div></th>';
+    }).join('') + '</tr>';
+    var body = dir.stops.map(function (s, i) {
+      var hl = ab && (i === ab[0] || i === ab[1]) ? ' style="background:var(--sig-orange-soft);font-weight:700;"' : '';
+      return '<tr data-stop="' + esc(s) + '"><td' + hl + '>' + esc(s) + '</td>' + vt.map(function (x) {
+        var t = x.t.t[i];
+        return '<td style="' + (x.i === S.trip ? 'font-weight:700;' : '') + (ex(t) ? '' : 'color:#a89a8f;') + '">' + (t || (x.t.p ? '··' : '—')) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    $('sig-tr-matrix-container').innerHTML = '<table class="sig-tr-matrix"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+  }
+
+  function renderAB() {
+    var box = $('sig-tr-ab-summary');
+    if (!(S.from && S.to)) { box.classList.remove('is-visible'); return; }
+    var hits = [];
+    ROUTES.forEach(function (r) {
+      if (r.kind !== S.mode) return;
+      r.dirs.forEach(function (d) {
+        var ab = abOnDir(d); if (!ab) return;
+        d.trips.forEach(function (t) {
+          if (!dayOk(t) || !ex(t.t[ab[0]]) || !t.t[ab[1]]) return;
+          if (toMin(t.t[ab[0]]) >= toMin(S.ref)) hits.push({ r: r, a: t.t[ab[0]], b: t.t[ab[1]] });
+        });
+      });
+    });
+    hits.sort(function (x, y) { return toMin(x.a) - toMin(y.a); });
+    box.classList.add('is-visible');
+    $('sig-tr-ab-text').innerHTML = '<strong>' + esc(S.from) + ' → ' + esc(S.to) + '</strong> · ' + (hits.length
+      ? 'tuvākie reisi pēc ' + S.ref + ': ' + hits.slice(0, 3).map(function (h) { return '<strong>' + h.a + '</strong>–' + h.b + ' (Nr. ' + esc(h.r.num) + ')'; }).join(', ')
+      : 'pēc ' + S.ref + ' šajā režīmā tiešu reisu nav.');
+  }
+
+  function renderContext() {
+    var dl = { all: 'Visas dienas', weekday: 'Darba dienas', weekend: 'Brīvdienas', holiday: 'Skolēnu brīvdienas' }[S.day];
+    $('sig-tr-context-label').textContent = dl + ' · plkst. ' + S.ref;
+    $('sig-tr-holiday-alert').classList.toggle('is-visible', S.day === 'holiday');
+    $('sig-tr-clear-search').classList.toggle('is-visible', !!S.q);
+  }
+
+  function render() {
+    renderContext();
+    var list = renderList();
+    if (list.length && !list.some(function (r) { return r.id === S.route; })) { S.route = list[0].id; S.dir = 0; S.trip = -1; renderList(); }
+    if (S.from && S.to) {
+      var r = curRoute();
+      if (r && !abOnDir(r.dirs[S.dir] || r.dirs[0])) { var di = r.dirs.findIndex(abOnDir); if (di >= 0) { S.dir = di; S.trip = -1; } }
+    }
+    renderPanel();
+    renderAB();
+  }
+
+  // ---------- Karte ----------
+  var map = null, netLayer, routeLayer, markers = {};
+  function initMap() {
+    if (!window.L) { $('sig-tr-map').innerHTML = '<div class="sig-tr-map-fallback">Karti neizdevās ielādēt.</div>'; return; }
+    map = L.map('sig-tr-map', { scrollWheelZoom: false, zoomControl: true, attributionControl: true }).setView([57.153, 24.855], 11);
+    var tileUrl = /^https:\/\/[^\s"'<>]+$/.test(CFG.tileUrl || '') ? CFG.tileUrl : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    L.tileLayer(tileUrl, { maxZoom: 18, className: 'sig-tr-tiles', attribution: esc(CFG.tileAttribution || '© OpenStreetMap') }).addTo(map);
+    netLayer = L.layerGroup().addTo(map);
+    routeLayer = L.layerGroup().addTo(map);
+    map.on('popupopen', function (e) {
+      var el = e.popup.getElement(); if (!el) return;
+      el.querySelectorAll('[data-open]').forEach(function (b) {
+        b.addEventListener('click', function () { var p = b.getAttribute('data-open').split('|'); openRoute(p[0], +p[1]); map.closePopup(); });
+      });
+    });
+    drawMap(true);
+  }
+
+  function stopRoutes(sid) {
+    var out = [];
+    ROUTES.forEach(function (r) {
+      r.dirs.forEach(function (d, di) {
+        if (!d.sid) return;
+        var idx = []; d.sid.forEach(function (x, i) { if (x === sid) idx.push(i); });
+        if (!idx.length) return;
+        var times = [];
+        d.trips.forEach(function (t) { if (!dayOk(t)) return; idx.forEach(function (i) { if (ex(t.t[i]) && i < d.stops.length - 1) times.push(t.t[i]); }); });
+        times.sort();
+        out.push({ r: r, di: di, d: d, times: times });
+      });
+    });
+    return out;
+  }
+
+  function popupHtml(sid) {
+    var st = STOP[sid], rows = stopRoutes(sid), ref = toMin(S.ref);
+    var html = '<div class="sig-tr-pop"><div class="sig-tr-pop-title">' + esc(st.n) + '</div>';
+    ['public', 'school'].forEach(function (k) {
+      var g = rows.filter(function (x) { return x.r.kind === k; });
+      if (!g.length) return;
+      html += '<div class="sig-tr-pop-group">' + (k === 'public' ? 'Sabiedriskais transports' : 'Skolēnu autobusi') + '</div>';
+      g.forEach(function (x) {
+        var next = x.times.filter(function (t) { return toMin(t) >= ref; }).slice(0, 3);
+        var label = x.r.kind === 'school' ? x.r.area + ' ' + (x.r.num !== '–' ? x.r.num : '') : x.r.num;
+        html += '<div class="sig-tr-pop-row"><span class="sig-tr-num' + (k === 'school' ? ' is-school' : '') + '">' + esc(label) + '</span>' +
+          '<span class="sig-tr-pop-dir">' + esc(x.d.name) + '<br><span class="sig-tr-pop-times">' +
+          (next.length ? 'Nākamie: <strong>' + next.join(', ') + '</strong>' : (x.times.length ? 'Pirmais reiss: <strong>' + x.times[0] + '</strong>' : 'Izvēlētajās dienās nekursē')) + '</span></span>' +
+          '<button type="button" class="sig-tr-popup-btn" data-open="' + esc(x.r.id) + '|' + x.di + '">Atvērt</button></div>';
+      });
+    });
+    return html + '</div>';
+  }
+
+  function stopMarker(sid, latlng, opts) {
+    var m = L.circleMarker(latlng, opts);
+    m.bindPopup(function () { return popupHtml(sid); }, { maxWidth: 300, minWidth: 240, autoPanPadding: [20, 20] });
+    m.bindTooltip(esc(STOP[sid].n), { direction: 'top', offset: [0, -6] });
+    markers[sid] = m;
+    return m;
+  }
+
+  function drawMap(fit) {
+    if (!map) return;
+    netLayer.clearLayers(); routeLayer.clearLayers(); markers = {};
+    var color = COLORS[S.mode];
+    if (S.layer === 'all') {
+      ROUTES.forEach(function (r) {
+        if (r.kind !== S.mode || !routeMatches(r)) return;
+        r.dirs.forEach(function (d) {
+          var pts = d.coords.filter(Boolean);
+          if (pts.length > 1) L.polyline(pts, { color: color, weight: 2.5, opacity: 0.35 }).addTo(netLayer);
+        });
+      });
+      var seen = {};
+      ROUTES.forEach(function (r) {
+        if (r.kind !== S.mode || !routeMatches(r)) return;
+        r.dirs.forEach(function (d) { d.sid.forEach(function (sid) { if (sid == null || seen[sid]) return; seen[sid] = 1;
+          var st = STOP[sid]; stopMarker(sid, [st.la, st.lo], { radius: 5, color: color, weight: 2.5, fillColor: '#fff', fillOpacity: 1 }).addTo(netLayer); }); });
+      });
+    }
+    var r = curRoute();
+    if (r) {
+      var d = r.dirs[S.dir] || r.dirs[0], rc = COLORS[r.kind];
+      var pts = d.coords.filter(Boolean);
+      if (pts.length > 1) {
+        L.polyline(pts, { color: '#ffffff', weight: 8, opacity: 0.9 }).addTo(routeLayer);
+        L.polyline(pts, { color: rc, weight: 4.5, opacity: 0.95 }).addTo(routeLayer);
+      }
+      var trip = d.trips[S.trip] || d.trips[0];
+      d.sid.forEach(function (sid, i) {
+        if (sid == null || !d.coords[i]) return;
+        var term = i === 0 || i === d.sid.length - 1, skipped = trip && !trip.t[i] && !trip.p;
+        stopMarker(sid, d.coords[i], { radius: term ? 8 : 6, color: rc, weight: 3, fillColor: term ? rc : '#fff', fillOpacity: skipped ? 0.4 : 1, opacity: skipped ? 0.5 : 1 }).addTo(routeLayer);
+      });
+      if (fit !== false && S.layer === 'selected' && pts.length) fitRoute();
+    }
+    if (S.layer === 'all' && fit) {
+      var b = []; netLayer.eachLayer(function (l) { if (l.getLatLng) b.push(l.getLatLng()); });
+      if (b.length) map.fitBounds(L.latLngBounds(b), { padding: [24, 24] });
+    }
+    $('sig-tr-map-caption').textContent = r ? (S.layer === 'all' ? 'Visu ' + (S.mode === 'school' ? 'skolēnu autobusu' : 'sabiedriskā transporta') + ' maršrutu tīkls · izcelts: ' : 'Maršruts: ') +
+      (r.kind === 'school' ? r.area + ' ' + r.num : 'Nr. ' + r.num) + ' · ' + (r.dirs[S.dir] || r.dirs[0]).name : '';
+  }
+  function fitRoute(animate) {
+    var r = curRoute(); if (!map || !r) return;
+    var pts = (r.dirs[S.dir] || r.dirs[0]).coords.filter(Boolean);
+    if (!pts.length) return;
+    var b = L.latLngBounds(pts);
+    if (animate) {
+      if (map.getBounds().contains(b) && map.getZoom() >= map.getBoundsZoom(b, false, L.point(56, 56)) - 1) { toast('Maršruts jau ir redzams viss'); return; }
+      map.flyToBounds(b, { padding: [28, 28], maxZoom: 15, duration: 0.7 });
+    } else map.fitBounds(b, { padding: [28, 28], maxZoom: 15 });
+  }
+  function focusStop(i) {
+    var r = curRoute(); if (!map || !r) return;
+    var d = r.dirs[S.dir], sid = d.sid[i];
+    if (isMobileLayout()) setMob('map');
+    $('sig-tr-map-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(function () {
+      map.invalidateSize();
+      map.setView(d.coords[i], 15);
+      if (markers[sid]) markers[sid].openPopup();
+    }, 350);
+  }
+  function openRoute(id, di) {
+    var r = byId(id); if (!r) return;
+    if (r.kind !== S.mode) setMode(r.kind, true);
+    if (!routeMatches(r)) { S.q = ''; $('sig-tr-search').value = ''; S.area = 'all'; S.cat = 'vtu'; syncPills(); }
+    S.route = id; S.dir = di || 0; S.trip = -1;
+    render();
+    if (isMobileLayout()) setMob('schedule');
+    $('sig-tr-schedule-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ---------- Notikumi ----------
+  var toastT;
+  function toast(msg) {
+    var t = $('sig-tr-toast'); t.textContent = msg; t.classList.add('is-visible');
+    clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('is-visible'); }, 2400);
+  }
+  function isMobileLayout() { return window.matchMedia('(max-width: 960px)').matches || !!document.querySelector('.is-mobile-frame'); }
+
+  $('sig-tr-route-list').addEventListener('click', function (e) {
+    var c = e.target.closest('[data-route]');
+    if (c) {
+      S.route = c.getAttribute('data-route'); S.dir = 0; S.trip = -1; render();
+      if (isMobileLayout()) $('sig-tr-schedule-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  $('sig-tr-route-list').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.matches('[data-route]')) e.target.click(); });
+  $('sig-tr-dir-tabs').addEventListener('click', function (e) { var b = e.target.closest('[data-dir]'); if (!b) return; S.dir = +b.getAttribute('data-dir'); S.trip = -1; renderPanel(); });
+  function pickTrip(e) { var b = e.target.closest('[data-trip]'); if (!b) return; S.trip = +b.getAttribute('data-trip'); renderPanel(); }
+  $('sig-tr-chips').addEventListener('click', pickTrip);
+  $('sig-tr-matrix-container').addEventListener('click', function (e) {
+    if (e.target.closest('th[data-trip]')) return pickTrip(e);
+    var row = e.target.closest('tr[data-stop]'); if (row) pickStop(row.getAttribute('data-stop'));
+  });
+  function pickStop(s) {
+    if (!S.from || (S.from && S.to)) { S.from = s; S.to = ''; toast('Sākuma pietura: ' + s); }
+    else if (s !== S.from) { S.to = s; toast('Galapunkts: ' + s); }
+    $('sig-tr-from').value = S.from; $('sig-tr-to').value = S.to; S.trip = -1; render();
+  }
+  $('sig-tr-timeline-rows').addEventListener('click', function (e) {
+    var m = e.target.closest('[data-map-stop]'); if (m) { e.stopPropagation(); focusStop(+m.getAttribute('data-map-stop')); return; }
+    var r = e.target.closest('[data-stop]'); if (r) pickStop(r.getAttribute('data-stop'));
+  });
+
+  $('sig-tr-from').addEventListener('change', function () { S.from = this.value; S.trip = -1; render(); });
+  $('sig-tr-to').addEventListener('change', function () { S.to = this.value; S.trip = -1; render(); });
+  $('sig-tr-swap').addEventListener('click', function () { var t = S.from; S.from = S.to; S.to = t; $('sig-tr-from').value = S.from; $('sig-tr-to').value = S.to; S.trip = -1; render(); });
+  function clearAB() { S.from = S.to = ''; $('sig-tr-from').value = ''; $('sig-tr-to').value = ''; S.trip = -1; render(); }
+  $('sig-tr-ab-clear').addEventListener('click', clearAB);
+  function syncPills() {
+    root.querySelectorAll('.sig-tr-day-pill').forEach(function (b) { b.classList.toggle('is-active', b.dataset.day === S.day); });
+    root.querySelectorAll('#sig-tr-cat-bar .sig-tr-cat-pill').forEach(function (b) { b.classList.toggle('is-active', b.dataset.cat === S.cat); });
+    renderAreas();
+  }
+  $('sig-tr-reset').addEventListener('click', function () { S.q = ''; $('sig-tr-search').value = ''; S.day = 'all'; S.cat = 'vtu'; S.area = 'all'; syncPills(); clearAB(); drawMap(true); });
+  $('sig-tr-search').addEventListener('input', function () { S.q = this.value.trim(); render(); });
+  $('sig-tr-clear-search').addEventListener('click', function () { S.q = ''; $('sig-tr-search').value = ''; render(); });
+
+  root.querySelectorAll('.sig-tr-day-pill').forEach(function (b) {
+    b.addEventListener('click', function () { S.day = b.dataset.day; S.trip = -1; syncPills(); render(); });
+  });
+  root.querySelectorAll('#sig-tr-cat-bar .sig-tr-cat-pill').forEach(function (b) {
+    b.addEventListener('click', function () { S.cat = b.dataset.cat; syncPills(); render(); });
+  });
+  root.querySelectorAll('.sig-tr-time-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (b.dataset.refTime === 'now') { var d = new Date(); S.ref = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+      else S.ref = b.dataset.refTime;
+      root.querySelectorAll('.sig-tr-time-btn').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      S.trip = -1; render();
+    });
+  });
+  root.querySelectorAll('.sig-tr-seg-btn[data-view]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      S.view = b.dataset.view;
+      root.querySelectorAll('.sig-tr-seg-btn[data-view]').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      $('sig-tr-timeline-block').style.display = S.view === 'timeline' ? '' : 'none';
+      $('sig-tr-matrix-block').style.display = S.view === 'matrix' ? '' : 'none';
+    });
+  });
+  root.querySelectorAll('.sig-tr-seg-btn[data-layer]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      S.layer = b.dataset.layer;
+      root.querySelectorAll('.sig-tr-seg-btn[data-layer]').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      drawMap(true);
+    });
+  });
+  
+  function setMob(v) {
+    root.querySelectorAll('.sig-tr-mob-tab').forEach(function (x) { x.classList.toggle('is-active', x.dataset.mobView === v); });
+    $('sig-tr-sidebar-col').classList.toggle('sig-tr-mob-hidden', v === 'map');
+    $('sig-tr-schedule-panel').classList.toggle('sig-tr-mob-hidden', v === 'map');
+    $('sig-tr-map-panel').classList.toggle('sig-tr-mob-hidden', v !== 'map');
+    if (v === 'map' && map) setTimeout(function () { map.invalidateSize(); fitRoute(); }, 60);
+  }
+  root.querySelectorAll('.sig-tr-mob-tab').forEach(function (b) { b.addEventListener('click', function () { setMob(b.dataset.mobView); }); });
+
+  function renderAreas() {
+    $('sig-tr-area-bar').innerHTML = ['all'].concat(AREAS).map(function (a) {
+      var n = SCHOOL.filter(function (r) { return a === 'all' || r.area === a; }).length;
+      return '<button type="button" class="sig-tr-cat-pill' + (S.area === a ? ' is-active' : '') + '" data-area="' + esc(a) + '">' + (a === 'all' ? 'Visi' : esc(a)) + ' (' + n + ')</button>';
+    }).join('');
+  }
+  $('sig-tr-area-bar').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-area]'); if (!b) return; S.area = b.getAttribute('data-area'); S.route = null; renderAreas(); render(); drawMap(true);
+  });
+  function setMode(m, keep) {
+    S.mode = m; S.area = 'all';
+    if (!keep) { S.route = null; S.from = S.to = ''; }
+    root.querySelectorAll('.sig-tr-mode-btn').forEach(function (x) { x.classList.toggle('is-active', x.dataset.mode === m); });
+    $('sig-tr-area-bar').style.display = m === 'school' ? 'flex' : 'none';
+    $('sig-tr-cat-bar').style.display = m === 'school' ? 'none' : 'flex';
+    $('sig-tr-list-title').textContent = m === 'school' ? 'Skolēnu autobusu maršruti' : 'Sabiedriskā transporta maršruti';
+    renderAreas(); fillStops();
+    if (!keep) { render(); drawMap(true); }
+  }
+  root.querySelectorAll('.sig-tr-mode-btn').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.mode); }); });
+
+  $('sig-tr-print').addEventListener('click', function () { try { window.print(); } catch (e) { toast('Drukāšana šeit nav pieejama'); } });
+
+  var jump = document.querySelector('[data-sig-tr-jump="school"]');
+  if (jump) jump.addEventListener('click', function (e) { e.preventDefault(); setMode('school'); $('sig-tr-sidebar-col').scrollIntoView({ behavior: 'smooth' }); });
+
+  $('sig-tr-mode-count-public').textContent = PUBLIC.length;
+  $('sig-tr-mode-count-school').textContent = SCHOOL.length;
+  setMode('public');
+  setMob('schedule');
+  setInterval(function () {
+    var d = new Date(), r = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (r !== S.ref) { S.ref = r; renderContext(); renderList(); renderAB(); }
+  }, 30000);
+  if (window.L) initMap(); else $('sig-tr-map').textContent = 'Karti neizdevās ielādēt.';
+  }
+})();

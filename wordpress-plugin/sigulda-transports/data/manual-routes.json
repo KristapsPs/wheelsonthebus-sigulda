@@ -1,0 +1,242 @@
+{
+ "_info": "VTU maršruti, kuru nav ATD GTFS (no sigulda.lv PDF). Formāts kā data.json, bez sid.",
+ "routes": [
+  {
+   "id": "3117",
+   "num": "3117",
+   "name": "Sigulda–Saltavots–Pelītes–Sigulda",
+   "cat": "city",
+   "kind": "public",
+   "pdf": "https://sigulda.lv/media/uploads/Sigulda-Saltavots-Pelites-Sigulda-NR.3117.pdf",
+   "src": "sigulda.lv PDF",
+   "note": "Kursē 1.09.–31.05. skolas dienās. Šī maršruta nav ATD atvērtajos datos - laiki no sigulda.lv PDF.",
+   "dirs": [
+    {
+     "name": "Rīta loks",
+     "stops": [
+      "Siguldas AO",
+      "Šokolāde",
+      "Ancīši",
+      "Saltavots",
+      "Pelītes",
+      "Institūta iela",
+      "1. pamatskola",
+      "Barona iela",
+      "Slimnīca",
+      "Siguldas AO"
+     ],
+     "coords": [
+      [
+       57.15351,
+       24.85465
+      ],
+      [
+       57.1448,
+       24.84387
+      ],
+      [
+       57.13319,
+       24.83891
+      ],
+      [
+       57.13203,
+       24.84943
+      ],
+      [
+       57.11788,
+       24.86811
+      ],
+      [
+       57.14933,
+       24.89132
+      ],
+      [
+       57.15356,
+       24.88241
+      ],
+      [
+       57.15916,
+       24.86541
+      ],
+      [
+       57.15754,
+       24.84468
+      ],
+      [
+       57.15351,
+       24.85465
+      ]
+     ],
+     "trips": [
+      {
+       "d": "S",
+       "m": "12345",
+       "from": "",
+       "t": [
+        "07:15",
+        "07:18",
+        "07:21",
+        "07:23",
+        "07:33",
+        "07:43",
+        "07:46",
+        "07:49",
+        "07:52",
+        "07:55"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Pēcpusdienas loks",
+     "stops": [
+      "Siguldas AO",
+      "Slimnīca",
+      "Barona iela",
+      "1. pamatskola",
+      "Institūta iela",
+      "Pelītes",
+      "Saltavots",
+      "Ancīši",
+      "Šokolāde",
+      "Siguldas AO"
+     ],
+     "coords": [
+      [
+       57.15351,
+       24.85465
+      ],
+      [
+       57.15732,
+       24.8446
+      ],
+      [
+       57.15982,
+       24.86303
+      ],
+      [
+       57.15349,
+       24.88087
+      ],
+      [
+       57.1501,
+       24.89113
+      ],
+      [
+       57.11788,
+       24.86811
+      ],
+      [
+       57.13212,
+       24.85009
+      ],
+      [
+       57.13319,
+       24.83891
+      ],
+      [
+       57.1446,
+       24.84358
+      ],
+      [
+       57.15351,
+       24.85465
+      ]
+     ],
+     "trips": [
+      {
+       "d": "S",
+       "m": "12345",
+       "from": "",
+       "t": [
+        "15:30",
+        "15:33",
+        "15:37",
+        "15:40",
+        "15:42",
+        "15:53",
+        "16:02",
+        "16:04",
+        "16:07",
+        "16:10"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "5624",
+   "num": "5624",
+   "name": "Stīveri–Skola–Sigulda–Stīveri",
+   "cat": "parish",
+   "kind": "public",
+   "pdf": "https://sigulda.lv/media/uploads/Stiveri-Skola-Sigulda-Stiver-NR.5624.pdf",
+   "src": "sigulda.lv PDF",
+   "note": "Kursē 1.09.–31.05. skolas dienās. Šī maršruta nav ATD atvērtajos datos - laiki no sigulda.lv PDF.",
+   "dirs": [
+    {
+     "name": "Rīta loks",
+     "stops": [
+      "Stīveri",
+      "Pullēni",
+      "Tautas nams",
+      "Anšpēteri",
+      "Līvu ciems",
+      "Bērziņi",
+      "Skola",
+      "Stīveri"
+     ],
+     "coords": [
+      [
+       57.10296,
+       24.82491
+      ],
+      [
+       57.08706,
+       24.78972
+      ],
+      [
+       57.08157,
+       24.82904
+      ],
+      null,
+      [
+       57.07149,
+       24.84573
+      ],
+      [
+       57.05746,
+       24.87296
+      ],
+      [
+       57.05734,
+       24.84626
+      ],
+      [
+       57.10273,
+       24.82449
+      ]
+     ],
+     "trips": [
+      {
+       "d": "S",
+       "m": "12345",
+       "from": "",
+       "t": [
+        "07:35",
+        "07:45",
+        "07:49",
+        "07:54",
+        "08:00",
+        "08:06",
+        "08:15",
+        "08:20"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
