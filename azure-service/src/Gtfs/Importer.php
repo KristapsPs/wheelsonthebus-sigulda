@@ -1,202 +1,135 @@
 <?php
 /**
- * ATD GTFS imports → data.json.
+ * ATD GTFS imports (Azure servisā).
  *
- * Plūsma: lejupielāde (tikai fiksēta ATD https adrese) → ZIP nolasīšana atmiņā (bez izpakošanas uz diska)
- * → Siguldas maršrutu atlase → reisu grupēšana un virzienu apvienošana → apvienošana ar manuālajiem
- * un skolēnu datiem → validācija → atomāra ierakstīšana uploads mapē.
- * Ja kāds solis neizdodas, iepriekšējais data.json paliek neskarts.
+ * Plūsma: lejupielāde (tikai fiksēta ATD https adrese, bez pāradresācijām, ar izmēra ierobežojumu)
+ * → ZIP nolasīšana straumē (bez izpakošanas uz diska) → Siguldas maršrutu atlase → reisu grupēšana
+ * un virzienu apvienošana → ceļu līnijas no shapes.txt → rezultāts tiek saglabāts gtfs_snapshot tabulā.
+ * Ja kāds solis neizdodas, iepriekšējais momentuzņēmums paliek spēkā.
  *
- * @package Sigulda_Transports
+ * Algoritmi (virzienu apvienošana, klasifikācija) ir tie paši, kas tools/build_data.py un testos.
  */
 
-defined( 'ABSPATH' ) || exit;
+declare(strict_types=1);
 
-/**
- * GTFS importētājs.
- */
-final class Sig_Tr_Importer {
+namespace SigTr\Gtfs;
 
-	const SOURCE_URL   = 'https://www.atd.lv/sites/default/files/GTFS/gtfs-latvia-lv.zip';
-	const STATE_OPTION = 'sig_tr_state';
-	const LOCK         = 'sig_tr_import_lock';
-	const MAX_ZIP      = 83886080;  // 80 MB.
-	const MIN_ZIP      = 1048576;   // 1 MB.
-	const MAX_ENTRY    = 52428800;  // 50 MB katram nolasāmajam failam (aizsardzība pret ZIP bumbu).
-	const WINDOW_DAYS  = 120;       // Reisi, kas kursē tuvāko 120 dienu laikā.
-	const REPLACED_DAYS = 7;        // Servisi, kas beidzas ātrāk par 7 dienām, uzskatāmi par aizstātiem.
-	const CLUSTER_M    = 450;       // Vienāda nosaukuma pieturas tuvāk par 450 m = viena kartes pietura.
+use SigTr\Geo;
+
+final class Importer {
+
+	const SOURCE_URL    = 'https://www.atd.lv/sites/default/files/GTFS/gtfs-latvia-lv.zip';
+	const MAX_ZIP       = 83886080;  // 80 MB.
+	const MIN_ZIP       = 1048576;   // 1 MB.
+	const MAX_ENTRY     = 52428800;  // 50 MB katram CSV (aizsardzība pret ZIP bumbu).
+	const MAX_SHAPES    = 209715200; // 200 MB shapes.txt (lasa straumē, atmiņā tikai vajadzīgie punkti).
+	const WINDOW_DAYS   = 120;
+	const REPLACED_DAYS = 7;
+	const CLUSTER_M     = 450;
+	const SHAPE_TOL_M   = 12.0;
 	/** Siguldas novada aptuvenās robežas: maršrutam jābūt vismaz vienai pieturai tajās. */
 	const BBOX = array( 56.93, 24.45, 57.40, 25.35 );
 
-	/** @var array Kartes pieturu klasteri. */
-	private $clusters = array();
-	/** @var array<string,array> Pieturu grupas virzienu salīdzināšanai. */
+	/** @var string[] Maršrutu numuri. */
+	private $routes;
+	/** @var array<int,array{0:string,1:string}> Skolēnu brīvdienas (Ymd). */
+	private $holidays;
+	/** @var array<string,array{name:string,cat:string,pdf:string}> */
+	private $meta;
+	/** @var array<string,array> */
 	private $key_groups = array();
-	/** @var array<string,int> */
-	private $today;
+	/** @var string */
+	private $source;
 
 	/**
-	 * Palaiž importu ar slēdzeni. Atgriež rezultātu masīvu.
-	 *
-	 * @param string $trigger 'cron' vai 'manual'.
-	 * @return array{ok:bool,message:string}
+	 * @param string[] $routes   Maršrutu numuri.
+	 * @param array    $holidays [[Ymd, Ymd], ...].
+	 * @param array    $meta     Maršrutu nosaukumi/kategorijas/PDF pēc numura.
+	 * @param string   $source   ZIP ceļš testiem; tukšs = lejupielādēt no ATD.
 	 */
-	public static function run( $trigger = 'cron' ) {
-		if ( get_transient( self::LOCK ) ) {
-			return array( 'ok' => false, 'message' => 'Imports jau notiek.' );
-		}
-		set_transient( self::LOCK, 1, 15 * MINUTE_IN_SECONDS );
-		$state = (array) get_option( self::STATE_OPTION, array() );
-		$state['last_attempt'] = time();
-		$state['last_trigger'] = 'manual' === $trigger ? 'manual' : 'cron';
-
-		try {
-			$imp    = new self();
-			$result = $imp->import();
-			$state['last_success'] = time();
-			$state['last_error']   = '';
-			$state['counts']       = $result;
-			$out = array( 'ok' => true, 'message' => sprintf( 'Atjaunots: %d sabiedriskā transporta un %d skolēnu maršruti, %d reisi.', $result['public'], $result['school'], $result['trips'] ) );
-		} catch ( Throwable $e ) {
-			// Kļūdas teksts tiek glabāts bez ceļiem un tiek attēlots tikai administratoram (esc_html).
-			$state['last_error'] = mb_substr( preg_replace( '#(/[^\s]+)+#', '[ceļš]', $e->getMessage() ), 0, 300 );
-			$out = array( 'ok' => false, 'message' => 'Imports neizdevās: ' . $state['last_error'] );
-		}
-		update_option( self::STATE_OPTION, $state, false );
-		delete_transient( self::LOCK );
-		return $out;
+	public function __construct( array $routes, array $holidays, array $meta, string $source = '' ) {
+		$this->routes   = $routes;
+		$this->holidays = $holidays;
+		$this->meta     = $meta;
+		$this->source   = $source;
 	}
 
 	/**
-	 * Galvenais imports.
-	 *
-	 * @return array{public:int,school:int,trips:int,stops:int}
-	 * @throws RuntimeException Ja kāds solis neizdodas.
+	 * @return array{routes:array,stats:array,sha256:string}
 	 */
-	public function import() {
+	public function run(): array {
 		if ( ! class_exists( 'ZipArchive' ) ) {
-			throw new RuntimeException( 'Serverī nav PHP ZipArchive paplašinājuma.' );
+			throw new \RuntimeException( 'Serverī nav PHP zip paplašinājuma.' );
 		}
-		$this->today = (int) wp_date( 'Ymd' );
-		$zip_path    = $this->download();
+		$path = '' !== $this->source ? $this->source : $this->download();
 		try {
-			$public = $this->build_public( $zip_path );
+			$sha    = (string) hash_file( 'sha256', $path );
+			$routes = $this->build_public( $path );
 		} finally {
-			wp_delete_file( $zip_path );
-		}
-
-		$manual = $this->load_bundled( 'manual-routes.json' );
-		$school = $this->load_bundled( 'school-routes.json' );
-
-		// Klasterēšanas secība: GTFS → manuālie → skolēnu (tāda pati kā tools/build_data.py).
-		foreach ( $public as &$r ) {
-			foreach ( $r['dirs'] as &$d ) {
-				$d['sid'] = $this->cluster_list( $d['stops'], $d['coords'], 'public' );
+			if ( '' === $this->source ) {
+				@unlink( $path );
 			}
 		}
-		unset( $r, $d );
-		foreach ( array( &$manual, &$school ) as &$set ) {
-			foreach ( $set as &$r ) {
-				foreach ( $r['dirs'] as &$d ) {
-					$d['sid'] = $this->cluster_list( $d['stops'], $d['coords'], 'school' === $r['kind'] ? 'school' : 'public' );
-				}
+		$trips = 0;
+		$dirs  = 0;
+		$shp   = 0;
+		foreach ( $routes as $r ) {
+			foreach ( $r['dirs'] as $d ) {
+				++$dirs;
+				$trips += count( $d['trips'] );
+				$shp   += empty( $d['shapes'] ) ? 0 : 1;
 			}
 		}
-		unset( $set, $r, $d );
-
-		$all_public = array_merge( $public, $manual );
-		$order      = Sig_Tr_Settings::route_numbers();
-		usort(
-			$all_public,
-			function ( $a, $b ) use ( $order ) {
-				$ia = array_search( $a['num'], $order, true );
-				$ib = array_search( $b['num'], $order, true );
-				$ia = false === $ia ? 999 : $ia;
-				$ib = false === $ib ? 999 : $ib;
-				return $ia === $ib ? strcmp( $a['num'], $b['num'] ) : $ia - $ib;
-			}
-		);
-
-		$stops = array();
-		foreach ( $this->clusters as $c ) {
-			$k = array_keys( $c['kinds'] );
-			sort( $k );
-			$stops[] = array(
-				'id' => $c['id'],
-				'n'  => $c['name'],
-				'la' => round( $c['lat'], 5 ),
-				'lo' => round( $c['lng'], 5 ),
-				'k'  => implode( '', array_map( function ( $x ) { return $x[0]; }, $k ) ),
-			);
+		if ( count( $routes ) < 10 || $trips < 80 ) {
+			throw new \RuntimeException( 'Pārāk maz datu (' . count( $routes ) . ' maršruti, ' . $trips . ' reisi). Iepriekšējie dati saglabāti.' );
 		}
-
-		$data   = array( 'public' => $all_public, 'school' => $school, 'stops' => $stops );
-		$counts = $this->validate( $data );
-		$this->write( $data );
-		return $counts;
+		return array( 'routes' => $routes, 'sha256' => $sha, 'stats' => array( 'routes' => count( $routes ), 'dirs' => $dirs, 'trips' => $trips, 'dirs_with_shape' => $shp ) );
 	}
 
-	/* ------------------------------------------------------------------ */
-	/* Lejupielāde                                                         */
-	/* ------------------------------------------------------------------ */
-
-	/**
-	 * Lejupielādē GTFS ZIP pagaidu failā.
-	 *
-	 * @return string Pagaidu faila ceļš.
-	 * @throws RuntimeException Kļūdas gadījumā.
-	 */
-	private function download() {
-		if ( ! function_exists( 'wp_tempnam' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
+	/** Lejupielādē GTFS ZIP pagaidu failā (curl, tikai https, bez pāradresācijām, ar izmēra limitu). */
+	private function download(): string {
+		$tmp = tempnam( sys_get_temp_dir(), 'gtfs' );
+		if ( false === $tmp ) {
+			throw new \RuntimeException( 'Neizdevās izveidot pagaidu failu.' );
 		}
-		$tmp = wp_tempnam( 'sig-tr-gtfs' );
-		if ( ! $tmp ) {
-			throw new RuntimeException( 'Neizdevās izveidot pagaidu failu.' );
-		}
-		$res = wp_safe_remote_get(
-			self::SOURCE_URL,
+		$fh = fopen( $tmp, 'wb' );
+		$ch = curl_init( self::SOURCE_URL );
+		curl_setopt_array(
+			$ch,
 			array(
-				'timeout'             => 180,
-				'redirection'         => 0,          // Nekādas pāradresācijas: tikai fiksētā adrese.
-				'stream'              => true,
-				'filename'            => $tmp,
-				'limit_response_size' => self::MAX_ZIP,
-				'sslverify'           => true,
-				'reject_unsafe_urls'  => true,
-				'user-agent'          => 'SiguldaTransports/' . SIG_TR_VERSION . '; ' . home_url( '/' ),
+				CURLOPT_FILE            => $fh,
+				CURLOPT_FOLLOWLOCATION  => false,
+				CURLOPT_PROTOCOLS       => CURLPROTO_HTTPS,
+				CURLOPT_SSL_VERIFYPEER  => true,
+				CURLOPT_SSL_VERIFYHOST  => 2,
+				CURLOPT_CONNECTTIMEOUT  => 20,
+				CURLOPT_TIMEOUT         => 300,
+				CURLOPT_USERAGENT       => 'SiguldaTransports-Azure/1.0',
+				CURLOPT_NOPROGRESS      => false,
+				CURLOPT_XFERINFOFUNCTION => function ( $c, $dl_total, $dl_now ) {
+					return $dl_now > self::MAX_ZIP ? 1 : 0; // Pārtrauc, ja pārsniegts limits.
+				},
 			)
 		);
-		if ( is_wp_error( $res ) ) {
-			wp_delete_file( $tmp );
-			throw new RuntimeException( 'Lejupielāde neizdevās: ' . $res->get_error_message() );
-		}
-		$code = (int) wp_remote_retrieve_response_code( $res );
+		$ok   = curl_exec( $ch );
+		$code = (int) curl_getinfo( $ch, CURLINFO_RESPONSE_CODE );
+		$err  = curl_error( $ch );
+		curl_close( $ch );
+		fclose( $fh );
 		$size = (int) filesize( $tmp );
-		if ( 200 !== $code ) {
-			wp_delete_file( $tmp );
-			throw new RuntimeException( 'ATD serveris atbildēja ar HTTP ' . $code . '.' );
+		if ( ! $ok || 200 !== $code || $size < self::MIN_ZIP || $size >= self::MAX_ZIP ) {
+			@unlink( $tmp );
+			throw new \RuntimeException( 'Lejupielāde neizdevās (HTTP ' . $code . ', ' . $size . ' B' . ( $err ? ', ' . $err : '' ) . ').' );
 		}
-		if ( $size < self::MIN_ZIP || $size >= self::MAX_ZIP ) {
-			wp_delete_file( $tmp );
-			throw new RuntimeException( 'Neparedzēts faila izmērs (' . $size . ' B).' );
-		}
-		$fh    = fopen( $tmp, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
-		$magic = $fh ? fread( $fh, 4 ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
-		if ( $fh ) {
-			fclose( $fh ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-		}
+		$f     = fopen( $tmp, 'rb' );
+		$magic = fread( $f, 4 );
+		fclose( $f );
 		if ( "PK\x03\x04" !== $magic ) {
-			wp_delete_file( $tmp );
-			throw new RuntimeException( 'Lejupielādētais fails nav ZIP arhīvs.' );
+			@unlink( $tmp );
+			throw new \RuntimeException( 'Lejupielādētais fails nav ZIP arhīvs.' );
 		}
 		return $tmp;
 	}
-
-	/* ------------------------------------------------------------------ */
-	/* GTFS nolasīšana                                                     */
-	/* ------------------------------------------------------------------ */
 
 	/**
 	 * Nolasa vienu CSV failu no ZIP (tikai pēc precīza nosaukuma, bez izpakošanas uz diska).
@@ -205,27 +138,27 @@ final class Sig_Tr_Importer {
 	 * @param string        $name   Faila nosaukums.
 	 * @param callable|null $filter Rindas filtrs (saņem asociatīvu masīvu).
 	 * @return array<int,array<string,string>>
-	 * @throws RuntimeException Ja fails trūkst vai ir pārāk liels.
+	 * @throws \RuntimeException Ja fails trūkst vai ir pārāk liels.
 	 */
-	private function read_csv( ZipArchive $zip, $name, $filter = null ) {
+	private function read_csv( \ZipArchive $zip, $name, $filter = null, $limit = self::MAX_ENTRY ) {
 		$st = $zip->statName( $name );
 		if ( false === $st ) {
-			throw new RuntimeException( 'GTFS arhīvā trūkst ' . $name . '.' );
+			throw new \RuntimeException( 'GTFS arhīvā trūkst ' . $name . '.' );
 		}
-		if ( $st['size'] > self::MAX_ENTRY ) {
-			throw new RuntimeException( $name . ' ir pārāk liels.' );
+		if ( $st['size'] > $limit ) {
+			throw new \RuntimeException( $name . ' ir pārāk liels.' );
 		}
 		$stream = $zip->getStream( $name );
 		if ( ! $stream ) {
-			throw new RuntimeException( 'Neizdevās nolasīt ' . $name . '.' );
+			throw new \RuntimeException( 'Neizdevās nolasīt ' . $name . '.' );
 		}
 		$rows   = array();
 		$header = null;
 		$read   = 0;
-		while ( ( $line = fgets( $stream ) ) !== false ) { // phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
+		while ( ( $line = fgets( $stream ) ) !== false ) {
 			$read += strlen( $line );
-			if ( $read > self::MAX_ENTRY ) {
-				break;
+			if ( $read > $limit ) {
+				throw new \RuntimeException( $name . ' pārsniedz atļauto apjomu.' );
 			}
 			$line = rtrim( $line, "\r\n" );
 			if ( '' === $line ) {
@@ -245,24 +178,20 @@ final class Sig_Tr_Importer {
 				$rows[] = $row;
 			}
 		}
-		fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		fclose( $stream );
 		return $rows;
 	}
 
 	/**
-	 * Izveido sabiedriskā transporta maršrutus no GTFS.
-	 *
-	 * @param string $zip_path ZIP ceļš.
-	 * @return array
-	 * @throws RuntimeException Kļūdas gadījumā.
+	 * Sabiedriskā transporta maršruti no GTFS, ar ceļu līnijām.
 	 */
-	private function build_public( $zip_path ) {
-		$zip = new ZipArchive();
-		if ( true !== $zip->open( $zip_path, ZipArchive::RDONLY ) ) {
-			throw new RuntimeException( 'Neizdevās atvērt GTFS arhīvu.' );
+	private function build_public( string $zip_path ): array {
+		$zip = new \ZipArchive();
+		if ( true !== $zip->open( $zip_path, \ZipArchive::RDONLY ) ) {
+			throw new \RuntimeException( 'Neizdevās atvērt GTFS arhīvu.' );
 		}
 		try {
-			$wanted = array_flip( Sig_Tr_Settings::route_numbers() );
+			$wanted = array_flip( $this->routes );
 			$routes = $this->read_csv( $zip, 'routes.txt', function ( $r ) use ( $wanted ) { return isset( $wanted[ $r['route_short_name'] ] ); } );
 			$rid    = array();
 			foreach ( $routes as $r ) {
@@ -271,15 +200,19 @@ final class Sig_Tr_Importer {
 			$trips = $this->read_csv( $zip, 'trips.txt', function ( $t ) use ( $rid ) { return isset( $rid[ $t['route_id'] ] ); } );
 			$tid   = array();
 			$svc   = array();
+			$shid  = array();
 			foreach ( $trips as $t ) {
 				$tid[ $t['trip_id'] ]    = $t;
 				$svc[ $t['service_id'] ] = true;
+				if ( ! empty( $t['shape_id'] ) ) {
+					$shid[ $t['shape_id'] ] = true;
+				}
 			}
 			$st = array();
 			foreach ( $this->read_csv( $zip, 'stop_times.txt', function ( $s ) use ( $tid ) { return isset( $tid[ $s['trip_id'] ] ); } ) as $s ) {
 				$st[ $s['trip_id'] ][] = $s;
 			}
-			$need  = array();
+			$need = array();
 			foreach ( $st as $list ) {
 				foreach ( $list as $s ) {
 					$need[ $s['stop_id'] ] = true;
@@ -297,13 +230,22 @@ final class Sig_Tr_Importer {
 			foreach ( $this->read_csv( $zip, 'calendar_dates.txt', function ( $c ) use ( $svc ) { return isset( $svc[ $c['service_id'] ] ); } ) as $c ) {
 				$ex[ $c['service_id'] ][ '1' === $c['exception_type'] ? 'add' : 'rem' ][ $c['date'] ] = true;
 			}
+			// Ceļu līnijas: shapes.txt ir liels (~100 MB), tāpēc lasa straumē un patur tikai vajadzīgos shape_id.
+			$shape_pts = array();
+			if ( $shid && false !== $zip->statName( 'shapes.txt' ) ) {
+				foreach ( $this->read_csv( $zip, 'shapes.txt', function ( $s ) use ( $shid ) { return isset( $shid[ $s['shape_id'] ] ); }, self::MAX_SHAPES ) as $s ) {
+					$shape_pts[ $s['shape_id'] ][ (int) $s['shape_pt_sequence'] ] = array( (float) $s['shape_pt_lat'], (float) $s['shape_pt_lon'] );
+				}
+			}
 		} finally {
 			$zip->close();
 		}
 		if ( ! $routes || ! $trips ) {
-			throw new RuntimeException( 'GTFS datos nav atrasts neviens no norādītajiem maršrutiem.' );
+			throw new \RuntimeException( 'GTFS datos nav atrasts neviens no norādītajiem maršrutiem.' );
 		}
 
+		$tz      = new \DateTimeZone( 'Europe/Riga' );
+		$soon    = (int) ( new \DateTimeImmutable( '+' . self::REPLACED_DAYS . ' days', $tz ) )->format( 'Ymd' );
 		$window  = $this->window_dates();
 		$classes = $this->classifier( $window );
 		$rows    = array();
@@ -315,7 +257,7 @@ final class Sig_Tr_Importer {
 			$c      = $cal[ $sid ];
 			$e      = isset( $ex[ $sid ] ) ? $ex[ $sid ] : array();
 			$active = $this->active_dates( $c, $e, $window );
-			if ( ! $active || (int) $c['end_date'] < (int) wp_date( 'Ymd', strtotime( '+' . self::REPLACED_DAYS . ' days' ) ) ) {
+			if ( ! $active || (int) $c['end_date'] < $soon ) {
 				continue;
 			}
 			$mask = '';
@@ -328,7 +270,6 @@ final class Sig_Tr_Importer {
 				continue;
 			}
 			$code = $classes( $mask, $active, $c, $e );
-			$soon = (int) wp_date( 'Ymd', strtotime( '+' . self::REPLACED_DAYS . ' days' ) );
 			$from = ( 'X' === $code && (int) $c['start_date'] > $soon ) ? $c['start_date'] : '';
 
 			$list = $st[ $t['trip_id'] ];
@@ -348,15 +289,15 @@ final class Sig_Tr_Importer {
 			}
 			$route  = $rid[ $t['route_id'] ];
 			$rows[] = array(
-				'num'  => $route['route_short_name'],
-				'key'  => $route['route_short_name'] . '|' . $route['agency_id'] . '|' . $t['direction_id'] . '|' . implode( ',', $ids ),
-				'ids'  => $ids,
-				'trip' => array( 'd' => $code, 'm' => $mask, 'from' => $from, 't' => $times ),
+				'num'   => $route['route_short_name'],
+				'key'   => $route['route_short_name'] . '|' . $route['agency_id'] . '|' . $t['direction_id'] . '|' . implode( ',', $ids ),
+				'ids'   => $ids,
+				'shape' => isset( $t['shape_id'] ) ? $t['shape_id'] : '',
+				'trip'  => array( 'd' => $code, 'm' => $mask, 'from' => $from, 't' => $times ),
 			);
 		}
 		usort( $rows, function ( $a, $b ) { return strcmp( $a['key'], $b['key'] ) ?: strcmp( $a['trip']['t'][0], $b['trip']['t'][0] ); } );
 
-		// Patterni pēc maršruta.
 		$by = array();
 		foreach ( $rows as $row ) {
 			if ( ! $this->in_bbox_any( $row['ids'], $stops ) ) {
@@ -364,13 +305,15 @@ final class Sig_Tr_Importer {
 			}
 			$by[ $row['num'] ][ $row['key'] ]['ids']     = $row['ids'];
 			$by[ $row['num'] ][ $row['key'] ]['trips'][] = $row['trip'];
+			if ( '' !== $row['shape'] ) {
+				$by[ $row['num'] ][ $row['key'] ]['shapes'][ $row['shape'] ] = true;
+			}
 		}
 
-		$meta = $this->load_bundled( 'route-meta.json', true );
-		$out  = array();
+		$out = array();
 		foreach ( $by as $num => $patterns ) {
 			$num  = (string) $num;
-			$m    = isset( $meta[ $num ] ) ? $meta[ $num ] : array( 'name' => 'Maršruts ' . $num, 'cat' => 'parish', 'pdf' => '' );
+			$m    = isset( $this->meta[ $num ] ) ? $this->meta[ $num ] : array( 'name' => 'Maršruts ' . $num, 'cat' => 'parish', 'pdf' => '' );
 			$dirs = array();
 			foreach ( $patterns as $p ) {
 				$names  = array();
@@ -379,21 +322,36 @@ final class Sig_Tr_Importer {
 					$names[]  = $stops[ $i ][0];
 					$coords[] = array( $stops[ $i ][1], $stops[ $i ][2] );
 				}
-				$dirs[] = array( 'name' => '', 'stops' => $names, 'coords' => $coords, 'trips' => $p['trips'] );
+				$dirs[] = array( 'name' => '', 'stops' => $names, 'coords' => $coords, 'trips' => $p['trips'], 'shape' => $this->pattern_shape( isset( $p['shapes'] ) ? array_keys( $p['shapes'] ) : array(), $shape_pts ) );
 			}
 			$out[] = array(
-				'id'    => $num,
-				'num'   => $num,
-				'name'  => $m['name'],
-				'cat'   => $m['cat'],
-				'kind'  => 'public',
-				'pdf'   => $m['pdf'],
-				'src'   => 'ATD GTFS',
-				'note'  => '',
-				'dirs'  => $this->merge_dirs( $dirs ),
+				'id'   => $num,
+				'num'  => $num,
+				'name' => $m['name'],
+				'cat'  => $m['cat'],
+				'kind' => 'public',
+				'pdf'  => $m['pdf'],
+				'src'  => 'ATD GTFS',
+				'note' => '',
+				'dirs' => $this->merge_dirs( $dirs ),
 			);
 		}
 		return $out;
+	}
+
+	/** Patterna ceļa līnija: garākā (visvairāk punktu) no tā reisu shape_id, vienkāršota un kodēta. */
+	private function pattern_shape( array $ids, array $shape_pts ): string {
+		$best = null;
+		foreach ( $ids as $id ) {
+			if ( isset( $shape_pts[ $id ] ) && ( null === $best || count( $shape_pts[ $id ] ) > count( $best ) ) ) {
+				$best = $shape_pts[ $id ];
+			}
+		}
+		if ( ! $best || count( $best ) < 2 ) {
+			return '';
+		}
+		ksort( $best );
+		return Geo::encode( Geo::simplify( array_values( $best ), self::SHAPE_TOL_M ) );
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -406,8 +364,8 @@ final class Sig_Tr_Importer {
 	 * @return array<string,int>
 	 */
 	private function window_dates() {
-		$tz  = wp_timezone();
-		$d   = new DateTimeImmutable( 'today', $tz );
+		$tz  = new \DateTimeZone( 'Europe/Riga' );
+		$d   = new \DateTimeImmutable( 'today', $tz );
 		$res = array();
 		for ( $i = 0; $i <= self::WINDOW_DAYS; $i++ ) {
 			$x                       = $d->modify( '+' . $i . ' days' );
@@ -451,7 +409,7 @@ final class Sig_Tr_Importer {
 	 * @return callable
 	 */
 	private function classifier( $window ) {
-		$periods  = Sig_Tr_Settings::holiday_periods();
+		$periods  = $this->holidays;
 		$hol_days = array();
 		$sch_days = array();
 		foreach ( $window as $date => $dow ) {
@@ -497,7 +455,7 @@ final class Sig_Tr_Importer {
 			}
 			// Heiristika bez brīvdienu kalendāra.
 			$adds = isset( $e['add'] ) ? count( $e['add'] ) : 0;
-			$span = ( strtotime( $c['end_date'] ) - strtotime( $c['start_date'] ) ) / DAY_IN_SECONDS;
+			$span = ( strtotime( $c['end_date'] ) - strtotime( $c['start_date'] ) ) / 86400;
 			if ( '12345' === $mask && $adds >= 20 ) {
 				return 'S';
 			}
@@ -631,6 +589,12 @@ final class Sig_Tr_Importer {
 		foreach ( $this->group_patterns( $dirs ) as $ds ) {
 			$name = $this->dir_label( $ds[0]['stops'], $ds[0]['coords'] );
 			usort( $ds, function ( $a, $b ) { return count( $b['stops'] ) - count( $a['stops'] ); } );
+			$shapes = array();
+			foreach ( $ds as $x ) {
+				if ( ! empty( $x['shape'] ) && ! in_array( $x['shape'], $shapes, true ) ) {
+					$shapes[] = $x['shape'];
+				}
+			}
 			$m     = array( 'stops' => $ds[0]['stops'], 'coords' => $ds[0]['coords'] );
 			$trips = $ds[0]['trips'];
 			$n     = count( $ds );
@@ -681,7 +645,12 @@ final class Sig_Tr_Importer {
 				$trips = $nt;
 			}
 			usort( $trips, function ( $a, $b ) { return strcmp( self::first_time( $a ), self::first_time( $b ) ); } );
-			$res[] = array( 'name' => $name, 'stops' => $m['stops'], 'coords' => $m['coords'], 'trips' => $trips );
+			$o = array( 'name' => $name, 'stops' => $m['stops'], 'coords' => $m['coords'], 'trips' => $trips );
+			if ( $shapes ) {
+				$o['shapes'] = array_slice( $shapes, 0, 8 );
+				$o['shp']    = 'gtfs';
+			}
+			$res[] = $o;
 		}
 		usort(
 			$res,
@@ -779,59 +748,6 @@ final class Sig_Tr_Importer {
 	}
 
 	/**
-	 * Kartes pieturu klasteri secībai.
-	 *
-	 * @param string[] $names  Nosaukumi.
-	 * @param array    $coords Koordinātas vai null.
-	 * @param string   $kind   public|school.
-	 * @return array<int,int|null>
-	 */
-	private function cluster_list( $names, $coords, $kind ) {
-		$res = array();
-		foreach ( $names as $i => $n ) {
-			$c     = isset( $coords[ $i ] ) ? $coords[ $i ] : null;
-			$res[] = $c ? $this->cluster( (string) $n, (float) $c[0], (float) $c[1], $kind ) : null;
-		}
-		return $res;
-	}
-
-	/**
-	 * Atrod vai izveido klasteri.
-	 *
-	 * @param string $name Nosaukums.
-	 * @param float  $lat  Platums.
-	 * @param float  $lng  Garums.
-	 * @param string $kind Veids.
-	 * @return int
-	 */
-	private function cluster( $name, $lat, $lng, $kind ) {
-		$k = self::norm( $name );
-		foreach ( $this->clusters as &$c ) {
-			if ( $c['k'] === $k && self::dist( array( $c['lat'], $c['lng'] ), array( $lat, $lng ) ) < self::CLUSTER_M ) {
-				$c['pts'][]          = array( $lat, $lng );
-				$c['kinds'][ $kind ] = true;
-				$sa                  = 0;
-				$so                  = 0;
-				foreach ( $c['pts'] as $p ) {
-					$sa += $p[0];
-					$so += $p[1];
-				}
-				$c['lat'] = $sa / count( $c['pts'] );
-				$c['lng'] = $so / count( $c['pts'] );
-				return $c['id'];
-			}
-		}
-		unset( $c );
-		$id               = count( $this->clusters );
-		$this->clusters[] = array( 'id' => $id, 'k' => $k, 'name' => $name, 'lat' => $lat, 'lng' => $lng, 'pts' => array( array( $lat, $lng ) ), 'kinds' => array( $kind => true ) );
-		return $id;
-	}
-
-	/* ------------------------------------------------------------------ */
-	/* Palīgfunkcijas                                                      */
-	/* ------------------------------------------------------------------ */
-
-	/**
 	 * Normalizēts pieturas nosaukums salīdzināšanai.
 	 *
 	 * @param string $n Nosaukums.
@@ -841,7 +757,7 @@ final class Sig_Tr_Importer {
 		$n = trim( (string) preg_replace( '/\s*\(.*?\)/u', '', $n ) );
 		$n = mb_strtolower( $n, 'UTF-8' );
 		$n = str_replace( 'pagr.', 'pagrieziens', $n );
-		return class_exists( 'Normalizer' ) ? (string) Normalizer::normalize( $n, Normalizer::FORM_C ) : $n;
+		return class_exists( 'Normalizer' ) ? (string) \Normalizer::normalize( $n, \Normalizer::FORM_C ) : $n;
 	}
 
 	/**
@@ -889,82 +805,4 @@ final class Sig_Tr_Importer {
 		return $m;
 	}
 
-	/**
-	 * Nolasa spraudņa iebūvēto JSON (manuālie maršruti, skolēnu dati, metadati).
-	 *
-	 * @param string $file   Faila nosaukums mapē data/.
-	 * @param bool   $is_map Vai sagaidāms 'routes' objekts (nevis saraksts).
-	 * @return array
-	 * @throws RuntimeException Ja fails ir bojāts.
-	 */
-	private function load_bundled( $file, $is_map = false ) {
-		$path = SIG_TR_DIR . 'data/' . basename( $file );
-		$json = json_decode( (string) file_get_contents( $path ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
-		if ( ! is_array( $json ) || ! isset( $json['routes'] ) || ! is_array( $json['routes'] ) ) {
-			throw new RuntimeException( 'Bojāts datu fails ' . basename( $file ) . '.' );
-		}
-		return $json['routes'];
-	}
-
-	/**
-	 * Struktūras un apjoma pārbaude pirms ierakstīšanas.
-	 *
-	 * @param array $data Dati.
-	 * @return array{public:int,school:int,trips:int,stops:int}
-	 * @throws RuntimeException Ja dati izskatās nepareizi.
-	 */
-	private function validate( $data ) {
-		$trips = 0;
-		foreach ( array_merge( $data['public'], $data['school'] ) as $r ) {
-			foreach ( $r['dirs'] as $d ) {
-				$n = count( $d['stops'] );
-				if ( count( $d['coords'] ) !== $n || count( $d['sid'] ) !== $n ) {
-					throw new RuntimeException( 'Nesakrīt pieturu masīvu garumi maršrutā ' . $r['num'] . '.' );
-				}
-				foreach ( $d['trips'] as $t ) {
-					if ( count( $t['t'] ) !== $n ) {
-						throw new RuntimeException( 'Nesakrīt reisa laiku skaits maršrutā ' . $r['num'] . '.' );
-					}
-					foreach ( $t['t'] as $v ) {
-						if ( null !== $v && ! preg_match( '/^([01]\d|2[0-9]):([0-5]\d|--)$/', $v ) ) {
-							throw new RuntimeException( 'Nederīgs laiks maršrutā ' . $r['num'] . '.' );
-						}
-					}
-					++$trips;
-				}
-			}
-		}
-		$pub = count( $data['public'] );
-		// Aizsardzība: ja GTFS pēkšņi atgriež ļoti maz datu, nepārraksta labos datus.
-		if ( $pub < 10 || $trips < 80 ) {
-			throw new RuntimeException( 'Pārāk maz datu (' . $pub . ' maršruti, ' . $trips . ' reisi). Iepriekšējie dati saglabāti.' );
-		}
-		return array( 'public' => $pub, 'school' => count( $data['school'] ), 'trips' => $trips, 'stops' => count( $data['stops'] ) );
-	}
-
-	/**
-	 * Atomāra ierakstīšana: pagaidu fails + rename.
-	 *
-	 * @param array $data Dati.
-	 * @throws RuntimeException Ierakstīšanas kļūdas gadījumā.
-	 */
-	private function write( $data ) {
-		$loc = Sigulda_Transports::data_location();
-		if ( ! wp_mkdir_p( $loc['dir'] ) ) {
-			throw new RuntimeException( 'Neizdevās izveidot datu mapi.' );
-		}
-		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
-		if ( ! $json ) {
-			throw new RuntimeException( 'Neizdevās izveidot JSON.' );
-		}
-		$tmp = $loc['file'] . '.tmp-' . wp_generate_password( 8, false );
-		if ( false === file_put_contents( $tmp, $json, LOCK_EX ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
-			throw new RuntimeException( 'Neizdevās ierakstīt datus.' );
-		}
-		@chmod( $tmp, 0644 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
-		if ( ! rename( $tmp, $loc['file'] ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
-			wp_delete_file( $tmp );
-			throw new RuntimeException( 'Neizdevās aizstāt datu failu.' );
-		}
-	}
 }

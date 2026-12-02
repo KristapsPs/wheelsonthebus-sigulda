@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: Sigulda Transports API
+  version: 1.0.0
+  description: |
+    Siguldas novada sabiedriskā transporta (ATD GTFS) un skolēnu autobusu (pašvaldības plānotājs) dati.
+    Tikai lasīšana. Autentifikācija ar galveni `X-Api-Key` (serverī glabājas tikai atslēgas SHA-256).
+    Dati tiek sagatavoti iepriekš (pēc GTFS importa 03:10 un pēc katras izmaiņas plānotājā), tāpēc
+    atbildes ir ātras un tām ir `ETag`. Klients (WordPress spraudnis) sūta `If-None-Match` un saņem `304`, ja nekas nav mainījies.
+servers:
+  - url: https://sigtr-api.azurewebsites.net
+security:
+  - ApiKey: []
+paths:
+  /healthz:
+    get:
+      summary: Veselības pārbaude (bez atslēgas)
+      security: []
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
+  /api/v1/network:
+    get:
+      summary: Pilni dati moduļa attēlošanai (viens pieprasījums dienā)
+      description: Tas pats formāts, ko lieto pārlūka modulis (`data.json`). ~150 KB, gzip ~40 KB.
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string }, description: 'Iepriekšējais ETag' }
+      responses:
+        '200':
+          description: Dati
+          headers:
+            ETag: { schema: { type: string }, description: 'SHA-256 pēdiņās' }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Network' } } }
+        '304': { description: Nav mainījies }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { description: Dati vēl nav sagatavoti }
+  /api/v1/meta:
+    get:
+      summary: Datu versija, skaiti un skolēnu brīvdienas
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { generated: { type: string, format: date-time }, etag: { type: string }, version: { type: integer }, counts: { type: object, properties: { public: { type: integer }, school: { type: integer }, stops: { type: integer } } }, meta: { $ref: '#/components/schemas/Meta' } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/routes:
+    get:
+      summary: Maršrutu saraksts (bez reisiem)
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [public, school] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { routes: { type: array, items: { $ref: '#/components/schemas/RouteSummary' } } } } } } }
+        '400': { description: Nederīgs kind }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/routes/{id}:
+    get:
+      summary: Viens maršruts ar virzieniem, pieturām, reisiem un ceļa līnijām
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 60 }, description: 'piem. 3113 vai S-Allaži-1 (URL kodēts)' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Route' } } } }
+        '404': { description: Nav atrasts }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/stops:
+    get:
+      summary: Kartes pieturas (apvienotas pēc nosaukuma un < 450 m)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stops: { type: array, items: { $ref: '#/components/schemas/Stop' } } } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/stops/nearest:
+    get:
+      summary: Tuvākās pieturas koordinātām (atrašanās vieta netiek žurnālēta)
+      parameters:
+        - { name: lat, in: query, required: true, schema: { type: number, minimum: -90, maximum: 90 } }
+        - { name: lng, in: query, required: true, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 5 } }
+        - { name: kind, in: query, schema: { type: string, enum: [public, school] } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stops: { type: array, items: { type: object, properties: { stop: { $ref: '#/components/schemas/Stop' }, distance_m: { type: integer } } } } } } } } }
+        '400': { description: Nederīgi parametri }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/departures:
+    get:
+      summary: Atiešanas laiki pieturā konkrētā datumā (dienas veids pēc datuma un skolēnu brīvdienām)
+      parameters:
+        - { name: stop, in: query, required: true, schema: { type: integer, minimum: 0 }, description: 'Stop.id' }
+        - { name: date, in: query, schema: { type: string, format: date }, description: 'noklusējums - šodien' }
+        - { name: from, in: query, schema: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }, description: 'noklusējums 00:00' }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stop: { type: integer }
+                  date: { type: string, format: date }
+                  day_type: { type: string, enum: [weekday, weekend, holiday] }
+                  departures:
+                    type: array
+                    items: { type: object, properties: { time: { type: string }, approx: { type: boolean }, route: { type: string }, num: { type: string }, kind: { type: string }, dir: { type: integer }, towards: { type: string } } }
+        '400': { description: Nederīgi parametri }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    ApiKey: { type: apiKey, in: header, name: X-Api-Key }
+  responses:
+    Unauthorized:
+      description: Nederīga vai trūkstoša atslēga
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: object, properties: { code: { type: integer }, message: { type: string } } } }
+    Network:
+      type: object
+      required: [public, school, stops]
+      properties:
+        version: { type: integer, const: 1 }
+        generated: { type: string, format: date-time }
+        public: { type: array, items: { $ref: '#/components/schemas/Route' } }
+        school: { type: array, items: { $ref: '#/components/schemas/Route' } }
+        stops: { type: array, items: { $ref: '#/components/schemas/Stop' } }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Meta:
+      type: object
+      properties:
+        holidays: { type: array, items: { type: array, items: { type: string, format: date }, minItems: 2, maxItems: 2 }, description: 'Skolēnu brīvdienu periodi [no, līdz]' }
+        gtfs: { type: [object, 'null'], properties: { imported_at: { type: string }, sha256: { type: string } } }
+        sources: { type: object, additionalProperties: { type: string } }
+    RouteSummary:
+      type: object
+      properties:
+        id: { type: string }
+        num: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [public, school] }
+        cat: { type: string, enum: [city, parish, regional, school] }
+        area: { type: string }
+        dirs: { type: array, items: { type: object, properties: { name: { type: string }, stops: { type: integer }, trips: { type: integer } } } }
+    Route:
+      type: object
+      required: [id, num, name, kind, dirs]
+      properties:
+        id: { type: string, description: 'GTFS numurs vai plānotāja kods (S-Teritorija-Nr)' }
+        num: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [public, school] }
+        cat: { type: string, enum: [city, parish, regional, school] }
+        area: { type: string, description: 'tikai skolēnu maršrutiem' }
+        school: { type: string }
+        pdf: { type: string, format: uri, description: 'tikai https' }
+        src: { type: string }
+        note: { type: string }
+        dirs: { type: array, items: { $ref: '#/components/schemas/Direction' } }
+    Direction:
+      type: object
+      required: [name, stops, sid, coords, trips]
+      properties:
+        name: { type: string }
+        stops: { type: array, items: { type: string }, description: 'pieturu nosaukumi secībā' }
+        sid: { type: array, items: { type: [integer, 'null'] }, description: 'Stop.id vai null (pietura bez koordinātām)' }
+        coords: { type: array, items: { type: [array, 'null'], items: { type: number }, minItems: 2, maxItems: 2 }, description: '[lat, lng] vai null' }
+        trips: { type: array, items: { $ref: '#/components/schemas/Trip' } }
+        shapes: { type: array, items: { type: string }, description: 'ceļa līnijas, Google encoded polyline (precizitāte 1e5); ja nav - zīmē taisnes starp pieturām' }
+        shp: { type: string, enum: [gtfs, azuremaps, osrm, manual], description: 'ceļa līnijas avots' }
+    Trip:
+      type: object
+      required: [d, m, t]
+      properties:
+        d: { type: string, enum: [X, S, H], description: 'X - pēc nedēļas dienām; S - tikai skolas dienās; H - tikai skolēnu brīvdienās' }
+        m: { type: string, pattern: '^[1-7]{1,7}$', description: 'nedēļas dienas, 1 = pirmdiena' }
+        from: { type: string, pattern: '^(\d{8})?$', description: 'spēkā no (GGGGMMDD), ja nākotnē' }
+        lbl: { type: string, description: 'piezīme, piem. Pr–Pk' }
+        p: { type: boolean, description: 'daļējs reiss (ne visās pieturās)' }
+        t: { type: array, items: { type: [string, 'null'], pattern: '^([01]\d|2[0-9]):([0-5]\d|--)$' }, description: 'laiks katrā pieturā; HH:-- = aptuvens; null = neapstājas' }
+    Stop:
+      type: object
+      properties:
+        id: { type: integer }
+        n: { type: string }
+        la: { type: number }
+        lo: { type: number }
+        k: { type: string, enum: [p, s, ps], description: 'p - sabiedriskais, s - skolēnu' }

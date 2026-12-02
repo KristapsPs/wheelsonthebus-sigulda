@@ -1,6 +1,6 @@
 <?php
 /**
- * Administrācijas lapa: statuss, iestatījumi, manuāla atjaunošana.
+ * Administrācijas lapa: statuss, API iestatījumi, manuāla sinhronizācija.
  * Visām darbībām: current_user_can( 'manage_options' ) + nonce; izvade caur esc_*.
  *
  * @package Sigulda_Transports
@@ -42,6 +42,16 @@ final class Sig_Tr_Admin {
 				'show_in_rest'      => false,
 			)
 		);
+		register_setting(
+			'sig_tr_group',
+			Sig_Tr_Settings::KEY_OPTION,
+			array(
+				'type'              => 'string',
+				'sanitize_callback' => array( 'Sig_Tr_Settings', 'sanitize_key_option' ),
+				'default'           => '',
+				'show_in_rest'      => false,
+			)
+		);
 	}
 
 	/** Manuāla atjaunošana (admin-post.php). */
@@ -53,8 +63,8 @@ final class Sig_Tr_Admin {
 
 		$code = 'busy';
 		if ( ! get_transient( self::THROTTLE ) ) {
-			set_transient( self::THROTTLE, 1, 5 * MINUTE_IN_SECONDS ); // Ne biežāk kā reizi 5 minūtēs.
-			$res  = Sig_Tr_Importer::run( 'manual' );
+			set_transient( self::THROTTLE, 1, MINUTE_IN_SECONDS ); // Ne biežāk kā reizi minūtē.
+			$res  = Sig_Tr_Sync::run( 'manual' );
 			$code = $res['ok'] ? 'ok' : 'fail';
 		}
 		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'sig_tr_result' => $code ), admin_url( 'options-general.php' ) ) );
@@ -66,7 +76,7 @@ final class Sig_Tr_Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
-		$state = (array) get_option( Sig_Tr_Importer::STATE_OPTION, array() );
+		$state = (array) get_option( Sig_Tr_Sync::STATE_OPTION, array() );
 		$last  = isset( $state['last_success'] ) ? (int) $state['last_success'] : 0;
 		if ( $last && ( time() - $last ) > 3 * DAY_IN_SECONDS ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html( sprintf( 'Sabiedriskā transporta dati nav atjaunoti kopš %s. Pārbaudiet spraudņa iestatījumus.', wp_date( 'd.m.Y H:i', $last ) ) ) . '</p></div>';
@@ -78,7 +88,7 @@ final class Sig_Tr_Admin {
 		if ( ! current_user_can( self::CAP ) ) {
 			return;
 		}
-		$state = (array) get_option( Sig_Tr_Importer::STATE_OPTION, array() );
+		$state = (array) get_option( Sig_Tr_Sync::STATE_OPTION, array() );
 		$loc   = Sigulda_Transports::data_location();
 		$s     = wp_parse_args( (array) get_option( Sig_Tr_Settings::OPTION, array() ), Sig_Tr_Settings::defaults() );
 		$next  = wp_next_scheduled( Sigulda_Transports::CRON_HOOK );
@@ -88,7 +98,7 @@ final class Sig_Tr_Admin {
 		$messages = array(
 			'ok'   => array( 'success', 'Dati veiksmīgi atjaunoti.' ),
 			'fail' => array( 'error', 'Atjaunošana neizdevās. Skatiet kļūdu zemāk.' ),
-			'busy' => array( 'warning', 'Atjaunošanu var palaist ne biežāk kā reizi 5 minūtēs.' ),
+			'busy' => array( 'warning', 'Sinhronizāciju var palaist ne biežāk kā reizi minūtē.' ),
 		);
 		?>
 		<div class="wrap">
@@ -117,15 +127,15 @@ final class Sig_Tr_Admin {
 					</td></tr>
 					<tr><th scope="row">Datu fails</th><td><?php echo esc_html( file_exists( $loc['file'] ) ? size_format( (int) filesize( $loc['file'] ) ) : 'nav (izmanto iebūvētos datus)' ); ?></td></tr>
 					<tr><th scope="row">Nākamā automātiskā atjaunošana</th><td><?php echo esc_html( $next ? wp_date( 'd.m.Y H:i', $next ) : 'nav ieplānota (deaktivizējiet un aktivizējiet spraudni)' ); ?></td></tr>
-					<tr><th scope="row">Avots</th><td><code><?php echo esc_html( Sig_Tr_Importer::SOURCE_URL ); ?></code></td></tr>
+					<tr><th scope="row">Avots</th><td><code><?php echo esc_html( $s['api_url'] ? $s['api_url'] . '/api/v1/network' : 'nav iestatīts' ); ?></code><?php echo ! empty( $state['generated'] ) ? ' · sagatavots ' . esc_html( $state['generated'] ) : ''; ?></td></tr>
 				</tbody>
 			</table>
 
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" style="margin:12px 0 28px">
 				<input type="hidden" name="action" value="sig_tr_import_now">
 				<?php wp_nonce_field( 'sig_tr_import_now' ); ?>
-				<?php submit_button( 'Atjaunot datus tagad', 'secondary', 'submit', false ); ?>
-				<span class="description">Lejupielāde ~30 MB; var aizņemt līdz 2 minūtēm.</span>
+				<?php submit_button( 'Sinhronizēt tagad', 'secondary', 'submit', false ); ?>
+				<span class="description">Ielasa jaunākos datus no Azure API (~150 KB). Automātiski - katru dienu 03:40.</span>
 			</form>
 
 			<h2>Iestatījumi</h2>
@@ -144,17 +154,21 @@ final class Sig_Tr_Admin {
 						<td><input type="text" id="sig-tr-attr" class="regular-text" maxlength="200" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[tile_attribution]" value="<?php echo esc_attr( $s['tile_attribution'] ); ?>"></td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="sig-tr-routes">VTU maršruti (GTFS)</label></th>
+						<th scope="row"><label for="sig-tr-api">Azure API adrese</label></th>
 						<td>
-							<input type="text" id="sig-tr-routes" class="large-text code" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[routes]" value="<?php echo esc_attr( $s['routes'] ); ?>">
-							<p class="description">Maršrutu numuri, atdalīti ar komatu. Nosaukumi un kategorijas: <code>data/route-meta.json</code>.</p>
+							<input type="url" id="sig-tr-api" class="regular-text code" placeholder="https://sigtr-api.azurewebsites.net" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[api_url]" value="<?php echo esc_attr( $s['api_url'] ); ?>">
+							<p class="description">Tikai https un resursdatora nosaukums (bez ceļa). Maršrutus, skolēnu reisus un brīvdienas pārvalda Azure plānotājā.</p>
 						</td>
 					</tr>
 					<tr>
-						<th scope="row"><label for="sig-tr-hol">Skolēnu brīvdienu periodi</label></th>
+						<th scope="row"><label for="sig-tr-key">API atslēga</label></th>
 						<td>
-							<textarea id="sig-tr-hol" class="large-text code" rows="5" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[school_holidays]" placeholder="2026-12-21 - 2027-01-03"><?php echo esc_textarea( $s['school_holidays'] ); ?></textarea>
-							<p class="description">Viens periods rindā, formātā GGGG-MM-DD - GGGG-MM-DD (pēc IZM mācību gada kalendāra). Izmanto, lai noteiktu "tikai skolas dienās" un "skolēnu brīvdienās" reisus.</p>
+							<?php if ( defined( 'SIG_TR_API_KEY' ) ) : ?>
+								<p><strong>Iestatīta wp-config.php</strong> (konstante SIG_TR_API_KEY). Ieteicamais variants.</p>
+							<?php else : ?>
+								<input type="password" id="sig-tr-key" class="regular-text code" autocomplete="new-password" name="<?php echo esc_attr( Sig_Tr_Settings::KEY_OPTION ); ?>" value="" placeholder="<?php echo esc_attr( get_option( Sig_Tr_Settings::KEY_OPTION ) ? 'saglabāta - atstājiet tukšu, lai nemainītu' : 'sigtr_...' ); ?>">
+								<p class="description">Drošāk: pievienojiet wp-config.php rindu <code>define( 'SIG_TR_API_KEY', '...' );</code> - tad atslēga netiek glabāta datubāzē. Lai dzēstu saglabāto atslēgu, ierakstiet DZĒST.</p>
+							<?php endif; ?>
 						</td>
 					</tr>
 					<tr>

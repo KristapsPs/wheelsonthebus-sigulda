@@ -9,7 +9,8 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 delete_option( 'sig_tr_settings' );
 delete_option( 'sig_tr_state' );
-delete_transient( 'sig_tr_import_lock' );
+delete_transient( 'sig_tr_sync_lock' );
+delete_option( 'sig_tr_api_key' );
 delete_transient( 'sig_tr_manual_throttle' );
 wp_clear_scheduled_hook( 'sig_tr_daily_import' );
 

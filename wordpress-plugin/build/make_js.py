@@ -67,6 +67,8 @@ R("""(function () {
           name: str(d.name), stops: d.stops.slice(0, n).map(function (x) { return str(x, 120); }),
           sid: (Array.isArray(d.sid) ? d.sid : []).slice(0, n).map(function (x) { return Number.isInteger(x) ? x : null; }),
           coords: (Array.isArray(d.coords) ? d.coords : []).slice(0, n).map(coord),
+          // Ceļu līnijas: Google polyline virknes, tikai ASCII 63-126 (tās nekad neievieto DOM)
+          shapes: (Array.isArray(d.shapes) ? d.shapes : []).slice(0, 8).filter(function (x) { return typeof x === 'string' && /^[\x3f-\x7e]{2,80000}$/.test(x); }),
           trips: d.trips.slice(0, 500).filter(function (t) { return t && Array.isArray(t.t); }).map(function (t) {
             return {
               d: ['X', 'S', 'H'].indexOf(t.d) >= 0 ? t.d : 'X', m: MASK_RE.test(t.m) ? t.m : '1234567',
@@ -84,7 +86,11 @@ R("""(function () {
       school: D.school.map(cleanRoute).filter(Boolean).filter(function (r) { return r.dirs.length; }),
       stops: D.stops.filter(function (s) { return s && Number.isInteger(s.id); }).map(function (s) {
         return { id: s.id, n: str(s.n, 120), la: num(s.la) || 0, lo: num(s.lo) || 0, k: /^[ps]{1,2}$/.test(s.k) ? s.k : 'p' };
-      })
+      }),
+      // Skolēnu brīvdienu periodi (YYYY-MM-DD), lai noteiktu šodienas dienas veidu
+      meta: { holidays: (D.meta && Array.isArray(D.meta.holidays) ? D.meta.holidays : []).slice(0, 20).filter(function (h) {
+        return Array.isArray(h) && /^\\d{4}-\\d{2}-\\d{2}$/.test(h[0]) && /^\\d{4}-\\d{2}-\\d{2}$/.test(h[1]);
+      }).map(function (h) { return [h[0], h[1]]; }) }
     };
   }
 

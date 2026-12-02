@@ -12,7 +12,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Sig_Tr_Settings {
 
-	const OPTION = 'sig_tr_settings';
+	const OPTION     = 'sig_tr_settings';
+	const KEY_OPTION = 'sig_tr_api_key';
 
 	/**
 	 * Noklusējuma vērtības.
@@ -23,8 +24,7 @@ final class Sig_Tr_Settings {
 		return array(
 			'tile_url'         => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
 			'tile_attribution' => '© OpenStreetMap',
-			'routes'           => '3111,3112,3113,5087,5591,5607,5610,5612,6251,6255,6261,6321,6645,6876,7175',
-			'school_holidays'  => '',
+			'api_url'          => '',
 			'load_font'        => 0,
 		);
 	}
@@ -59,59 +59,45 @@ final class Sig_Tr_Settings {
 		$attr = isset( $in['tile_attribution'] ) ? sanitize_text_field( (string) $in['tile_attribution'] ) : '';
 		$out['tile_attribution'] = '' !== $attr ? mb_substr( $attr, 0, 200 ) : $d['tile_attribution'];
 
-		// Maršrutu numuri: tikai 3-5 ciparu numuri, maks. 60.
-		$routes = isset( $in['routes'] ) ? (string) $in['routes'] : '';
-		preg_match_all( '/\b\d{3,5}\b/', $routes, $m );
-		$list = array_slice( array_values( array_unique( $m[0] ) ), 0, 60 );
-		$out['routes'] = $list ? implode( ',', $list ) : $d['routes'];
-
-		// Skolēnu brīvdienu periodi: rindas formātā GGGG-MM-DD - GGGG-MM-DD.
-		$lines = isset( $in['school_holidays'] ) ? preg_split( '/\r\n|\r|\n/', (string) $in['school_holidays'] ) : array();
-		$valid = array();
-		foreach ( array_slice( $lines, 0, 30 ) as $line ) {
-			if ( preg_match( '/^\s*(\d{4}-\d{2}-\d{2})\s*[-–]\s*(\d{4}-\d{2}-\d{2})\s*$/u', $line, $p )
-				&& self::valid_date( $p[1] ) && self::valid_date( $p[2] ) && $p[1] <= $p[2] ) {
-				$valid[] = $p[1] . ' - ' . $p[2];
-			}
-		}
-		$out['school_holidays'] = implode( "\n", $valid );
+		// API adrese: tikai https, tikai resursdators (+ ports), bez ceļa, vaicājuma un lietotājvārda.
+		$api = isset( $in['api_url'] ) ? rtrim( trim( (string) $in['api_url'] ), '/' ) : '';
+		$out['api_url'] = preg_match( '#^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{2,5})?$#i', $api ) ? strtolower( $api ) : '';
 
 		$out['load_font'] = empty( $in['load_font'] ) ? 0 : 1;
 		return $out;
 	}
 
 	/**
-	 * Skolēnu brīvdienu periodi kā [no, līdz] pāri formātā Ymd.
+	 * API atslēga: ieteicams wp-config.php konstante SIG_TR_API_KEY (netiek glabāta datubāzē);
+	 * rezerves variants - atsevišķa opcija bez autoload.
 	 *
-	 * @return array<int,array{0:string,1:string}>
+	 * @return string
 	 */
-	public static function holiday_periods() {
-		$res = array();
-		foreach ( preg_split( '/\n/', (string) self::get( 'school_holidays' ) ) as $line ) {
-			if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2}) - (\d{4})-(\d{2})-(\d{2})$/', trim( $line ), $p ) ) {
-				$res[] = array( $p[1] . $p[2] . $p[3], $p[4] . $p[5] . $p[6] );
-			}
+	public static function api_key() {
+		if ( defined( 'SIG_TR_API_KEY' ) && is_string( SIG_TR_API_KEY ) ) {
+			return SIG_TR_API_KEY;
 		}
-		return $res;
+		return (string) get_option( self::KEY_OPTION, '' );
 	}
 
 	/**
-	 * Maršrutu numuru saraksts.
+	 * Atslēgas sanitizācija: tukšs lauks = paturēt esošo (atslēga formā netiek atkārtoti rādīta).
 	 *
-	 * @return string[]
+	 * @param mixed $in Ievade.
+	 * @return string
 	 */
-	public static function route_numbers() {
-		return array_filter( explode( ',', (string) self::get( 'routes' ) ) );
-	}
-
-	/**
-	 * Pārbauda, vai datums GGGG-MM-DD eksistē.
-	 *
-	 * @param string $s Datums.
-	 * @return bool
-	 */
-	private static function valid_date( $s ) {
-		$p = explode( '-', $s );
-		return 3 === count( $p ) && checkdate( (int) $p[1], (int) $p[2], (int) $p[0] );
+	public static function sanitize_key_option( $in ) {
+		$in = trim( (string) $in );
+		if ( '' === $in ) {
+			return (string) get_option( self::KEY_OPTION, '' );
+		}
+		if ( 'DZĒST' === $in ) {
+			return '';
+		}
+		if ( ! preg_match( '/^[A-Za-z0-9_\-]{20,200}$/', $in ) ) {
+			add_settings_error( self::KEY_OPTION, 'sig_tr_key', 'API atslēgai jābūt 20-200 rakstzīmēm (burti, cipari, _ -). Esošā atslēga nav mainīta.' );
+			return (string) get_option( self::KEY_OPTION, '' );
+		}
+		return $in;
 	}
 }

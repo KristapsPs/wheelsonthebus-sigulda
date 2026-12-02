@@ -21,6 +21,11 @@ defined( 'ABSPATH' ) || exit;
                 <span id="sig-tr-context-label">Visas dienas</span>
               </span>
             </div>
+            <div class="sig-tr-when" role="group" aria-label="Brauciena laiks">
+              <label for="sig-tr-time" class="sig-tr-when-lbl">Laiks</label>
+              <input type="time" id="sig-tr-time" class="sig-tr-time-input" step="300">
+              <button type="button" id="sig-tr-now" class="sig-tr-time-btn is-active">Tagad</button>
+            </div>
           </div>
 
           <div class="sig-tr-planner-grid">
@@ -172,6 +177,7 @@ defined( 'ABSPATH' ) || exit;
                   <p style="margin:2px 0 0; font-size:12.5px; color:var(--sig-muted);">Uzklikšķiniet uz pieturas, lai redzētu visus maršrutus un nākamos atiešanas laikus tajā.</p>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <button type="button" id="sig-tr-locate" class="sig-tr-btn-outline sig-tr-locate-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>Mana atrašanās vieta</button>
                   <div class="sig-tr-segmented" role="group" aria-label="Kartes slānis">
                     <button type="button" class="sig-tr-seg-btn is-active" data-layer="selected">Izvēlētais maršruts</button>
                     <button type="button" class="sig-tr-seg-btn" data-layer="all">Viss tīkls</button>
@@ -179,6 +185,7 @@ defined( 'ABSPATH' ) || exit;
                 </div>
               </div>
 
+              <div id="sig-tr-near" class="sig-tr-near" hidden aria-live="polite"></div>
               <div class="sig-tr-map-box">
                 <div id="sig-tr-map" class="sig-tr-map-canvas" aria-label="Interaktīvā maršrutu karte"></div>
               </div>

@@ -9,13 +9,12 @@ Lapā ievieto ar īskodu **`[sigulda_transports]`**.
 ## Instalācija
 1. Lejupielādējiet `sigulda-transports.zip` (šajā mapē) vai iesaiņojiet mapi `sigulda-transports/`.
 2. WP administrācijā: **Spraudņi → Pievienot jaunu → Augšupielādēt spraudni** → aktivizēt.
-3. **Iestatījumi → Sabiedriskais transports:**
-   - ievadiet **skolēnu brīvdienu periodus** (pēc IZM kalendāra),
-   - norādiet produkcijas **flīžu servisa URL**,
-   - nospiediet **"Atjaunot datus tagad"**.
-4. Lapā ievietojiet īskodu `[sigulda_transports]` (Gutenberg bloks "Īskods").
+3. `wp-config.php` pievienojiet API atslēgu (izveido Azure pusē ar `php bin/new-api-key.php`):
+   `define( 'SIG_TR_API_KEY', 'sigtr_...' );`
+4. **Iestatījumi → Sabiedriskais transports:** Azure API adrese (piem. `https://sigtr-api.azurewebsites.net`), produkcijas flīžu URL → **"Sinhronizēt tagad"**.
+5. Lapā ievietojiet īskodu `[sigulda_transports]` (Gutenberg bloks "Īskods").
 
-**Prasības:** WordPress 6.2+, PHP 7.4+ ar `zip` paplašinājumu, izejošs HTTPS uz `www.atd.lv`, ~128 MB `memory_limit` importa laikā.
+**Prasības:** WordPress 6.2+, PHP 7.4+, izejošs HTTPS uz Azure API. Servera IP jāpievieno Azure API "Access restrictions".
 
 **Ieteicams:** WP-Cron vietā servera cron, piem. `*/15 * * * * wp cron event run --due-now --path=/var/www/sigulda`.
 
@@ -23,30 +22,29 @@ Lapā ievieto ar īskodu **`[sigulda_transports]`**.
 ```
 sigulda-transports/
   sigulda-transports.php           galvenais fails: īskods, resursi, cron, aktivizācija
-  uninstall.php                    tīra iestatījumus, cron un ģenerētos failus
-  includes/class-sig-tr-settings.php   iestatījumi + stingra sanitizācija
-  includes/class-sig-tr-importer.php   ATD GTFS → data.json (PHP versija tools/build_data.py)
-  includes/class-sig-tr-admin.php      admin lapa (statuss, iestatījumi, manuāla atjaunošana)
+  uninstall.php                    tīra iestatījumus, atslēgu, cron un ģenerētos failus
+  includes/class-sig-tr-settings.php   iestatījumi + stingra sanitizācija (API adrese, atslēga, flīzes)
+  includes/class-sig-tr-sync.php       Azure API → validācija → data.json (lokālais kešs)
+  includes/class-sig-tr-admin.php      admin lapa (statuss, iestatījumi, "Sinhronizēt tagad")
   templates/module.php             moduļa HTML
   assets/sigulda-transports.js     moduļa loģika (ģenerēts ar build/make_js.py)
   assets/sigulda-transports.css    moduļa stili (ģenerēts ar build/make_css.py)
-  data/data.json                   sākuma dati (izmanto, līdz notiek pirmais imports)
-  data/route-meta.json             VTU maršrutu nosaukumi, kategorijas, PDF saites
-  data/manual-routes.json          VTU 3117 un 5624 (nav GTFS)
-  data/school-routes.json          skolēnu autobusi 2026./27. m.g.
+  data/data.json                   sākuma dati (izmanto, līdz notiek pirmā sinhronizācija)
 build/                             skripti JS/CSS ģenerēšanai no ../src
-tests/                             importētāja un priekšpuses testi
+tests/                             sinhronizācijas un priekšpuses testi
 ```
+GTFS imports, skolēnu reisu plānotājs un maršrutu dati tagad ir Azure servisā: [`../azure-service/`](../azure-service/).
 
 ## Kā tas strādā
-1. **Ikdienas imports (03:40):** lejupielādē ATD GTFS ZIP (~30 MB) → nolasa tikai vajadzīgos failus no arhīva → atlasa Siguldas maršrutus → nosaka dienu tipus → apvieno ar manuālajiem un skolēnu datiem → validē → atomāri ieraksta `wp-content/uploads/sigulda-transports/data.json`.
-2. **Lapa:** īskods izvada HTML, ielādē CSS/JS tikai šajā lapā, JS ielādē `data.json` un attēlo moduli.
-3. **Ja imports neizdodas,** paliek iepriekšējie dati, un administrators redz kļūdu un brīdinājumu, ja dati vecāki par 3 dienām.
+1. **Ikdienas sinhronizācija (03:40):** `GET {API}/api/v1/network` ar `X-Api-Key` un `If-None-Match`. `304` = nekas nav mainījies. `200` = dati tiek pārbaudīti, pārrakstīti tikai ar zināmiem laukiem un atomāri ierakstīti `wp-content/uploads/sigulda-transports/data.json`.
+2. **Lapa:** īskods izvada HTML, ielādē CSS/JS tikai šajā lapā, JS ielādē `data.json` (statisks fails - bez PHP katram apmeklētājam).
+3. **Ja sinhronizācija neizdodas** (Azure nav pieejams, nepareiza atslēga, pārāk maz datu), paliek pēdējie labie dati; administrators redz kļūdu un brīdinājumu, ja dati vecāki par 3 dienām.
+
+### Kāpēc fails, nevis datubāze vai atmiņa
+Statisku failu pasniedz tīmekļa serveris vai CDN bez PHP un datubāzes vaicājumiem, tas pārdzīvo restartus un kalpo kā "pēdējā labā" kopija. ~150 KB JSON `wp_options` tabulā palēninātu lapas, bet object cache (Redis) var nebūt un tiek iztīrīts. Datubāzē glabājas tikai metadati (`sig_tr_state`: ETag, laiki, kļūda; bez autoload).
 
 ### Dienu tipi
-- **Ar brīvdienu periodiem** (iestatījumos): serviss, kas kursē tikai mācību darba dienās, ir **"Skolas dienās"**. Serviss, kas kursē tikai brīvdienu periodos, ir **"Skolēnu brīvdienās"**.
-- **Bez periodiem:** piesardzīga heiristika pēc `calendar_dates`. Ieteicams periodus aizpildīt.
-- Tiek rādīti reisi, kas kursē **tuvāko 120 dienu laikā**. Servisi, kas beidzas tuvāko 7 dienu laikā, tiek uzskatīti par aizstātiem ar jaunu sarakstu.
+Skolēnu brīvdienas ievada Azure plānotājā; tās nonāk `meta.holidays` un nosaka gan GTFS reisu "Skolas dienās / Brīvdienās" klasifikāciju, gan šodienas dienas veidu modulī.
 
 ## Drošība
 Spraudnis paredzēts pašvaldības vietnei, tāpēc veidots ar minimālu uzbrukuma virsmu.
@@ -54,11 +52,12 @@ Spraudnis paredzēts pašvaldības vietnei, tāpēc veidots ar minimālu uzbruku
 | Joma | Risinājums |
 |---|---|
 | Publiskie galapunkti | **Nav.** Nav AJAX, REST vai formu apmeklētājiem. Īskods nepieņem atribūtus. |
-| Lietotāja ievade | Tikai admin iestatījumi: `manage_options`, Settings API, `sanitize_callback` ar baltajiem sarakstiem (https URL ar `{z}{x}{y}`, 3-5 ciparu numuri, derīgi datumi). |
-| Admin darbības | `admin-post.php` + `current_user_can` + `check_admin_referer` (nonce) + laika ierobežojums 5 min + slēdzene pret vienlaicīgiem importiem. |
+| Lietotāja ievade | Tikai admin iestatījumi: `manage_options`, Settings API, `sanitize_callback` ar baltajiem sarakstiem (https flīžu URL ar `{z}{x}{y}`, API adrese tikai `https://resursdators[:ports]`, atslēga `[A-Za-z0-9_-]{20,200}`). |
+| Admin darbības | `admin-post.php` + `current_user_can` + `check_admin_referer` (nonce) + laika ierobežojums 1 min + slēdzene pret vienlaicīgām sinhronizācijām. |
 | Izvade PHP | Viss caur `esc_html`, `esc_attr`, `esc_url`, `esc_textarea`. Rezultātu paziņojumi no baltā saraksta, nevis no URL. |
-| Ārējā lejupielāde | Fiksēta adrese (konstante, nav maināma no admin), tikai `https`, `wp_safe_remote_get`, `redirection = 0`, SSL pārbaude, 80 MB limits, ZIP paraksta pārbaude. |
-| ZIP | **Netiek izpakots uz diska** (nav "zip slip"). Nolasa tikai konkrētus failus pēc nosaukuma, katram 50 MB limits (aizsardzība pret ZIP bumbu). |
+| API pieprasījums | Tikai `https`, `wp_safe_remote_get` (`reject_unsafe_urls` - nav pieprasījumu uz iekšējiem IP), `redirection = 0`, TLS pārbaude, 10 MB limits, 30 s taimauts. |
+| API atslēga | Ieteicams `wp-config.php` konstante (nav datubāzē). Rezerves variants - atsevišķa opcija bez autoload; admin formā netiek atkārtoti rādīta. |
+| Saņemtie dati | Pārrakstīti tikai zināmi lauki ar pārbaudītu formātu (laiki, maskas, https saites, koordinātas, polyline rakstzīmes), nezināmie izmesti; minimālā apjoma pārbaude. |
 | Datu integritāte | Struktūras validācija (laiku formāts, masīvu garumi, minimālais apjoms) pirms ierakstīšanas, atomāra `rename`, faila tiesības 0644. |
 | Priekšpuse (XSS) | Visi dati no JSON pirms attēlošanas iziet stingru validāciju (laiki `HH:MM`, maskas, https URL), teksts caur `esc()` vai `textContent`. Nav `eval`, nav inline skriptu un `on*` atribūtu. |
 | CSP | Konfigurācija caur `data-config` atribūtu, tāpēc nav vajadzīgs `unsafe-inline` skriptiem. Datu URL tiek pieņemts tikai no tās pašas izcelsmes. |
@@ -70,32 +69,32 @@ Spraudnis paredzēts pašvaldības vietnei, tāpēc veidots ar minimālu uzbruku
 ```
 script-src 'self' https://cdnjs.cloudflare.com;
 style-src 'self' 'unsafe-inline';
-img-src 'self' data: https://*.tile.openstreetmap.org;   (vai jūsu flīžu serviss)
+img-src 'self' data: https://tile.openstreetmap.org;   (vai jūsu flīžu serviss)
 connect-src 'self';
 ```
+Funkcijai "Mana atrašanās vieta" vietne nedrīkst aizliegt ģeolokāciju: ja tiek sūtīta `Permissions-Policy` galvene, tajā jābūt `geolocation=(self)`.
+
 `style-src 'unsafe-inline'` vajadzīgs, jo modulis un Leaflet izmanto `style` atribūtus. Lai to noņemtu, inline stili jāpārceļ uz klasēm.
 
 ### Pirms publicēšanas
 - [ ] Neatkarīga koda pārbaude: [Plugin Check](https://wordpress.org/plugins/plugin-check/), PHPCS ar `WordPress` standartu, WPScan.
 - [ ] Leaflet lokāla kopija `assets/vendor/leaflet.js` (no https://leafletjs.com/download.html, versija 1.9.4), lai nebūtu atkarības no CDN.
 - [ ] Produkcijas flīžu serviss (OSM bezmaksas flīzes nav paredzētas lielai noslodzei).
-- [ ] Skolēnu brīvdienu periodi ievadīti.
+- [ ] Skolēnu brīvdienu periodi ievadīti Azure plānotājā.
+- [ ] Azure API "Access restrictions" atļauj tikai sigulda.lv servera IP.
 - [ ] `geo.sigulda.lv` koordinātu izmantošana saskaņota (sk. galveno README, 8. sadaļu).
 
 ## Izstrāde
 - Moduļa pirmkods ir repozitorija `src/`. Pēc izmaiņām: `python3 build/make_js.py && python3 build/make_css.py`.
-- Skolēnu dati: `tools/school_pdf.py` → `data/school_final.json` → nokopēt uz `sigulda-transports/data/school-routes.json` (formāts `{"routes": [...]}`).
 
 ## Testi
 ```bash
-python3 tests/make_sample_gtfs.py     # GTFS paraugs no reālā ATD izvilkuma
-php tests/test-importer.php           # importētājs, kļūdu gadījumi, sanitizācija (23 pārbaudes)
+php tests/test-sync.php               # sinhronizācija, kļūdu gadījumi, sanitizācija (24 pārbaudes)
 python3 tests/test_frontend.py        # modulis pārlūkā + XSS un citas izcelsmes testi (Playwright)
 ```
 Testi pārbauda:
-- importētāja rezultāts sakrīt ar atsauces datiem (visi reisi, laiki un dienu tipi),
-- tīkla kļūdas, HTTP 404 vai ne-ZIP atbilde nepārraksta labos datus,
-- vienlaicīgs imports tiek bloķēts,
-- nedroši iestatījumi tiek noraidīti,
-- ļaunprātīgi dati JSON failā (`<script>`, `onerror`, `javascript:`) netiek izpildīti,
-- datu URL no cita domēna netiek ielādēts.
+- nedroši iestatījumi (http, lietotājvārds URL, ceļš/vaicājums, nederīga atslēga) tiek noraidīti,
+- pieprasījums: pareizs galapunkts, atslēga galvenē, bez pāradresācijām, TLS, izmēra limits, `If-None-Match` → `304`,
+- ļaunprātīgi lauki (`javascript:` saites, nederīgi laiki un polyline, nezināmi lauki) netiek saglabāti,
+- 401, ne-JSON, tīkla kļūda vai pārāk maz datu nepārraksta labos datus; paralēla sinhronizācija tiek bloķēta,
+- pārlūkā: ļaunprātīgi dati (`<script>`, `onerror`, `javascript:`) netiek izpildīti, datu URL no cita domēna netiek ielādēts.

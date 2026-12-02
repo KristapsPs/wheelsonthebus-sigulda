@@ -52,6 +52,17 @@ META = {
  '6876': ('Sigulda–Allaži–Mālpils', 'parish', 'Sigulda-Allazi-Malpils-NR.6876.pdf'),
  '7175': ('Limbaži–Lēdurga–Lode–Inciems–Sigulda', 'regional', 'Limbazi%E2%80%93Ledurga%E2%80%93Lode%E2%80%93Inciems%E2%80%93Sigulda-Nr.7175-22.pdf'),
 }
+def djb2(s):
+    x = 5381
+    for c in s: x = ((x * 33) ^ ord(c)) & 0xffffffff
+    return '%08x' % x
+
+# GTFS shapes (ceļu līnijas), sagatavotas ar Douglas-Peucker 12 m, Google polyline 1e5
+SHAPES = {}
+for line in open(B + 'gtfs_shapes.txt', encoding='utf-8'):
+    if line.strip():
+        n, h, poly = line.rstrip('\n').split('|', 2); SHAPES[(n, h)] = poly
+
 def hm(m): return '%02d:%02d' % divmod(m, 60)
 def tmin(t): h, m = t.split(':'); return int(h) * 60 + int(m)
 
@@ -129,6 +140,9 @@ def merge_dirs(dirs):
     for ds in group_patterns(dirs):
         name = dir_label(ds[0])
         ds.sort(key=lambda d: -len(d['sid']))
+        shp = []
+        for d in ds:
+            if d.get('shape') and d['shape'] not in shp: shp.append(d['shape'])
         M = {k: list(ds[0][k]) for k in ('stops', 'sid', 'coords')}
         trips = [dict(t) for t in ds[0]['trips']]
         for d in ds[1:]:
@@ -151,7 +165,9 @@ def merge_dirs(dirs):
                 t = dict(t); t['t'] = a; nt.append(t)
             M, trips = nm, nt
         trips.sort(key=lambda t: next(x for x in t['t'] if x))
-        res.append({'name': name, 'stops': M['stops'], 'sid': M['sid'], 'coords': M['coords'], 'trips': trips})
+        o = {'name': name, 'stops': M['stops'], 'sid': M['sid'], 'coords': M['coords'], 'trips': trips}
+        if shp: o['shapes'] = shp
+        res.append(o)
     def first(d): return min(next(x for x in t['t'] if x) for t in d['trips'])
     res.sort(key=lambda d: (not d['name'].startswith('Siguldas AO'), first(d)))
     seen = {}
@@ -172,7 +188,8 @@ for num in ['3111', '3112', '3113', '5087', '5591', '5607', '5610', '5612', '625
             dn = names[0] + ' → ' + far_name(p['ids']) + ' → ' + names[-1]
         else:
             dn = names[0] + ' → ' + names[-1]
-        dirs.append({'name': dn, 'stops': names, 'sid': sid, 'coords': coords, 'trips': sorted(p['trips'], key=lambda t: t['t'][0])})
+        dirs.append({'name': dn, 'stops': names, 'sid': sid, 'coords': coords, 'trips': sorted(p['trips'], key=lambda t: t['t'][0]),
+                     'shape': SHAPES.get((num, djb2(','.join(p['ids']))))})
     dirs = merge_dirs(dirs)
     PUBLIC.append({'id': num, 'num': num, 'name': name, 'cat': cat, 'kind': 'public', 'pdf': U + pdf,
                    'src': 'ATD GTFS', 'note': 'Saraksts spēkā no 07.12.2026.', 'dirs': dirs})
@@ -222,6 +239,20 @@ for r in PUBLIC + SCHOOL:
     for d in r['dirs']:
         d['coords'] = [[round(x, 5) for x in c] if c else None for c in d['coords']]
 
+# ---------- ceļu līnijas maršrutiem bez GTFS shape (3117, 5624, daļa variantu, skolēnu autobusi) ----------
+# data/route_shapes.txt: "maršruta_id#virziens|garums_m|polyline" - maršrutēts pa OSM ceļiem caur pieturu koordinātām (OSRM),
+# vienkāršots ar Douglas-Peucker 12 m. Ražošanā šīs līnijas ģenerē Azure plānotājs, saglabājot maršrutu.
+RS = {}
+for line in open(B + 'route_shapes.txt', encoding='utf-8'):
+    if line.strip():
+        k, ln, poly = line.rstrip('\n').split('|', 2); RS[k] = poly
+stat = {'gtfs': 0, 'osrm': 0, 'none': 0}
+for r in PUBLIC + SCHOOL:
+    for i, d in enumerate(r['dirs']):
+        if d.get('shapes'): d['shp'] = 'gtfs'; stat['gtfs'] += 1
+        elif r['id'] + '#' + str(i) in RS: d['shapes'] = [RS[r['id'] + '#' + str(i)]]; d['shp'] = 'osrm'; stat['osrm'] += 1
+        else: stat['none'] += 1
+print('shapes', stat)
 json.dump({'public': PUBLIC, 'school': SCHOOL, 'stops': STOPS}, open(B + 'data.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('public', len(PUBLIC), 'trips', sum(len(t['trips']) for r in PUBLIC for t in r['dirs']), '| school', len(SCHOOL), '| stops', len(STOPS))
 for r in PUBLIC: print(r['num'], [d['name'] for d in r['dirs']])
