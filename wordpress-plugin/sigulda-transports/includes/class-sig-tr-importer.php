@@ -31,6 +31,8 @@ final class Sig_Tr_Importer {
 
 	/** @var array Kartes pieturu klasteri. */
 	private $clusters = array();
+	/** @var array<string,array> Pieturu grupas virzienu salīdzināšanai. */
+	private $key_groups = array();
 	/** @var array<string,int> */
 	private $today;
 
@@ -377,7 +379,7 @@ final class Sig_Tr_Importer {
 					$names[]  = $stops[ $i ][0];
 					$coords[] = array( $stops[ $i ][1], $stops[ $i ][2] );
 				}
-				$dirs[] = array( 'name' => $this->dir_name( $names, $coords ), 'stops' => $names, 'coords' => $coords, 'trips' => $p['trips'] );
+				$dirs[] = array( 'name' => '', 'stops' => $names, 'coords' => $coords, 'trips' => $p['trips'] );
 			}
 			$out[] = array(
 				'id'    => $num,
@@ -528,43 +530,106 @@ final class Sig_Tr_Importer {
 	}
 
 	/**
-	 * Virziena nosaukums: "Pirmā → Pēdējā" vai lokam "Pirmā → Tālākā → Pēdējā".
+	 * Virziena nosaukums. Nelokam: "Pirmā → Pēdējā". Lokam: abās loka pusēs tālākā pietura no sākuma,
+	 * lai pretējie virzieni atšķirtos, piem. "Siguldas AO → Laurenči → Institūta iela → Siguldas AO".
 	 *
 	 * @param string[] $names  Nosaukumi.
 	 * @param array    $coords Koordinātas.
 	 * @return string
 	 */
-	private function dir_name( $names, $coords ) {
+	private function dir_label( $names, $coords ) {
+		$n     = count( $names );
 		$first = $names[0];
-		$last  = $names[ count( $names ) - 1 ];
+		$last  = $names[ $n - 1 ];
 		if ( $first !== $last ) {
 			return $first . ' → ' . $last;
 		}
-		$best = 0;
-		$bd   = -1;
-		foreach ( $coords as $i => $c ) {
-			$d = self::dist( $coords[0], $c );
-			if ( $d > $bd ) {
-				$bd   = $d;
-				$best = $i;
+		$far = function ( $lo, $hi ) use ( $names, $coords, $first ) {
+			$best = null;
+			$bd   = -1;
+			for ( $i = $lo; $i < $hi; $i++ ) {
+				if ( empty( $coords[ $i ] ) || $names[ $i ] === $first ) {
+					continue;
+				}
+				$d = self::dist( $coords[0], $coords[ $i ] );
+				if ( $d > $bd ) {
+					$bd   = $d;
+					$best = $i;
+				}
+			}
+			return $best;
+		};
+		$pts = array();
+		foreach ( array( $far( 1, intdiv( $n, 2 ) + 1 ), $far( intdiv( $n, 2 ), $n - 1 ) ) as $i ) {
+			if ( null !== $i ) {
+				$pts[] = $names[ $i ];
 			}
 		}
-		return $first . ' → ' . $names[ $best ] . ' → ' . $last;
+		if ( 2 === count( $pts ) && $pts[0] === $pts[1] ) {
+			$pts = array( $pts[0] );
+		}
+		return implode( ' → ', array_merge( array( $first ), $pts, array( $last ) ) );
 	}
 
 	/**
-	 * Apvieno vienāda nosaukuma virzienus vienā pieturu secībā (LCS).
+	 * Grupē patternus virzienos: tie paši galapunkti un >= 60 % kopīgu pieturu tajā pašā secībā.
+	 * Pretēji loki (tās pašas pieturas pretējā secībā) paliek atsevišķi.
+	 *
+	 * @param array $dirs Patterni.
+	 * @return array<int,array>
+	 */
+	private function group_patterns( $dirs ) {
+		usort( $dirs, function ( $a, $b ) { return count( $a['stops'] ) - count( $b['stops'] ); } );
+		$groups = array();
+		foreach ( $dirs as $d ) {
+			$kd     = $this->keys( $d['stops'], $d['coords'] );
+			$placed = false;
+			foreach ( $groups as &$g ) {
+				$kc = $this->keys( $g[0]['stops'], $g[0]['coords'] );
+				if ( $kc[0] === $kd[0] && end( $kc ) === end( $kd )
+					&& self::lcs_len( $kc, $kd ) >= 0.6 * min( count( $kc ), count( $kd ) ) ) {
+					$g[]    = $d;
+					$placed = true;
+					break;
+				}
+			}
+			unset( $g );
+			if ( ! $placed ) {
+				$groups[] = array( $d );
+			}
+		}
+		return $groups;
+	}
+
+	/**
+	 * LCS garums.
+	 *
+	 * @param string[] $a Secība.
+	 * @param string[] $b Secība.
+	 * @return int
+	 */
+	private static function lcs_len( $a, $b ) {
+		$n = count( $a );
+		$m = count( $b );
+		$l = array_fill( 0, $n + 1, array_fill( 0, $m + 1, 0 ) );
+		for ( $i = $n - 1; $i >= 0; $i-- ) {
+			for ( $j = $m - 1; $j >= 0; $j-- ) {
+				$l[ $i ][ $j ] = $a[ $i ] === $b[ $j ] ? $l[ $i + 1 ][ $j + 1 ] + 1 : max( $l[ $i + 1 ][ $j ], $l[ $i ][ $j + 1 ] );
+			}
+		}
+		return $l[0][0];
+	}
+
+	/**
+	 * Apvieno viena virziena patternus vienā pieturu secībā (LCS).
 	 *
 	 * @param array $dirs Virzieni.
 	 * @return array
 	 */
 	private function merge_dirs( $dirs ) {
-		$groups = array();
-		foreach ( $dirs as $d ) {
-			$groups[ $d['name'] ][] = $d;
-		}
 		$res = array();
-		foreach ( $groups as $name => $ds ) {
+		foreach ( $this->group_patterns( $dirs ) as $ds ) {
+			$name = $this->dir_label( $ds[0]['stops'], $ds[0]['coords'] );
 			usort( $ds, function ( $a, $b ) { return count( $b['stops'] ) - count( $a['stops'] ); } );
 			$m     = array( 'stops' => $ds[0]['stops'], 'coords' => $ds[0]['coords'] );
 			$trips = $ds[0]['trips'];
@@ -629,11 +694,19 @@ final class Sig_Tr_Importer {
 				return strcmp( self::min_time( $a ), self::min_time( $b ) );
 			}
 		);
+		$seen = array();
+		foreach ( $res as &$d ) {
+			$seen[ $d['name'] ] = isset( $seen[ $d['name'] ] ) ? $seen[ $d['name'] ] + 1 : 1;
+			if ( $seen[ $d['name'] ] > 1 ) {
+				$d['name'] .= ' · ' . $seen[ $d['name'] ] . '. variants';
+			}
+		}
+		unset( $d );
 		return $res;
 	}
 
 	/**
-	 * Pieturu salīdzināšanas atslēgas (nosaukums + noapaļotas koordinātas).
+	 * Pieturu salīdzināšanas atslēgas: vienāda nosaukuma tuvas pieturas saņem vienu atslēgu.
 	 *
 	 * @param string[] $names  Nosaukumi.
 	 * @param array    $coords Koordinātas.
@@ -643,7 +716,27 @@ final class Sig_Tr_Importer {
 		$k = array();
 		foreach ( $names as $i => $n ) {
 			$c   = $coords[ $i ];
-			$k[] = self::norm( $n ) . '@' . ( $c ? round( $c[0], 3 ) . ',' . round( $c[1], 3 ) : '' );
+			$nn  = self::norm( $n );
+			$key = $nn . '@?';
+			if ( $c ) {
+				// Vienāds nosaukums un < CLUSTER_M no grupas pirmās pieturas = viena pietura (piem., ceļa abas puses).
+				if ( ! isset( $this->key_groups[ $nn ] ) ) {
+					$this->key_groups[ $nn ] = array();
+				}
+				$found = null;
+				foreach ( $this->key_groups[ $nn ] as $gi => $anchor ) {
+					if ( self::dist( $anchor, $c ) < self::CLUSTER_M ) {
+						$found = $gi;
+						break;
+					}
+				}
+				if ( null === $found ) {
+					$this->key_groups[ $nn ][] = $c;
+					$found                     = count( $this->key_groups[ $nn ] ) - 1;
+				}
+				$key = $nn . '@' . $found;
+			}
+			$k[] = $key;
 		}
 		return $k;
 	}

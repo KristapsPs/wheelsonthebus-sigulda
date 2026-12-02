@@ -89,6 +89,13 @@ $a = sig( $D['public'] ); $b = sig( $ref['public'] );
 $diff = array();
 foreach ( $b as $k => $v ) { if ( ! isset( $a[ $k ] ) || $a[ $k ] !== $v ) { $diff[] = $k; } }
 check( ! $diff, 'visi reisi (laiki + dienu tipi S/H/X) sakrīt ar atsauces datiem' . ( $diff ? ' - atšķiras: ' . implode( ',', $diff ) : '' ) );
+$dn = function ( $routes ) { $o = array(); foreach ( $routes as $r ) { if ( 'ATD GTFS' !== $r['src'] ) { continue; } foreach ( $r['dirs'] as $d ) { $o[ $r['num'] ][] = $d['name'] . ' [' . count( $d['stops'] ) . ']'; } } ksort( $o ); return $o; };
+$dA = $dn( $D['public'] ); $dB = $dn( $ref['public'] ); $dd = array();
+foreach ( $dB as $k => $v ) { if ( ! isset( $dA[ $k ] ) || $dA[ $k ] !== $v ) { $dd[] = $k; } }
+foreach ( $dd as $k ) { echo "   PHP: " . implode( " | ", $dA[ $k ] ) . "\n   PY : " . implode( " | ", $dB[ $k ] ) . "\n"; }
+check( ! $dd, 'virzieni (nosaukumi un pieturu skaits) sakrīt ar atsauces datiem' . ( $dd ? ' - atšķiras: ' . implode( ',', $dd ) : '' ) );
+$r3113 = null; foreach ( $D['public'] as $r ) { if ( '3113' === $r['num'] ) { $r3113 = $r; } }
+check( 2 === count( $r3113['dirs'] ) && 23 === count( $r3113['dirs'][0]['stops'] ) && 23 === count( $r3113['dirs'][1]['stops'] ) && $r3113['dirs'][0]['name'] !== $r3113['dirs'][1]['name'], '3113: divi atsevišķi pretēji loki pa 23 pieturām' );
 $old = false; foreach ( $D['public'] as $r ) { foreach ( $r['dirs'] as $d ) { foreach ( $d['trips'] as $t ) { if ( '05:00' === $t['t'][0] && '3113' === $r['num'] ) { $old = true; } } } }
 check( ! $old, 'aizstātais serviss (beidzas 06.12.) izslēgts' );
 $seasonal = 0; foreach ( $D['public'] as $r ) { foreach ( $r['dirs'] as $d ) { foreach ( $d['trips'] as $t ) { if ( ! empty( $t['from'] ) ) { $seasonal++; } } } }

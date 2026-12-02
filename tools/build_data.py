@@ -89,11 +89,45 @@ def lcs_merge(master, seq):
     out += [('m', k, None) for k in range(i, n)] + [('s', None, k) for k in range(j, m)]
     return out
 
+def lcs_len(a, b):
+    L = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) - 1, -1, -1):
+        for j in range(len(b) - 1, -1, -1):
+            L[i][j] = L[i + 1][j + 1] + 1 if a[i] == b[j] else max(L[i + 1][j], L[i][j + 1])
+    return L[0][0]
+
+def dir_label(d):
+    # Nelokam: "Pirmā → Pēdējā". Lokam: abās loka pusēs tālākā pietura no sākuma,
+    # lai pretējie virzieni atšķirtos: "Siguldas AO → Laurenči → Institūts → Siguldas AO".
+    names, coords = d['stops'], d['coords']
+    if names[0] != names[-1]:
+        return names[0] + ' → ' + names[-1]
+    a = coords[0]; n = len(names)
+    def far(lo, hi):
+        idx = [i for i in range(lo, hi) if coords[i] and names[i] != names[0]]
+        return max(idx, key=lambda i: dist(a, coords[i])) if idx else None
+    i1, i2 = far(1, n // 2 + 1), far(n // 2, n - 1)
+    pts = [names[i] for i in (i1, i2) if i is not None]
+    if len(pts) == 2 and pts[0] == pts[1]: pts = pts[:1]
+    return ' → '.join([names[0]] + pts + [names[-1]])
+
+def group_patterns(dirs):
+    # Vienā virzienā apvieno tikai patternus ar tiem pašiem galapunktiem un >= 60 % kopīgu pieturu tajā pašā secībā.
+    # Pretēji loki (tās pašas pieturas pretējā secībā) paliek atsevišķi.
+    groups = []
+    for d in sorted(dirs, key=lambda d: len(d['sid'])):
+        for g in groups:
+            c = g[0]
+            if c['sid'][0] == d['sid'][0] and c['sid'][-1] == d['sid'][-1] and lcs_len(c['sid'], d['sid']) >= 0.6 * min(len(c["sid"]), len(d["sid"])):
+                g.append(d); break
+        else:
+            groups.append([d])
+    return groups
+
 def merge_dirs(dirs):
-    groups = {}
-    for d in dirs: groups.setdefault(d['name'], []).append(d)
     res = []
-    for name, ds in groups.items():
+    for ds in group_patterns(dirs):
+        name = dir_label(ds[0])
         ds.sort(key=lambda d: -len(d['sid']))
         M = {k: list(ds[0][k]) for k in ('stops', 'sid', 'coords')}
         trips = [dict(t) for t in ds[0]['trips']]
@@ -120,6 +154,10 @@ def merge_dirs(dirs):
         res.append({'name': name, 'stops': M['stops'], 'sid': M['sid'], 'coords': M['coords'], 'trips': trips})
     def first(d): return min(next(x for x in t['t'] if x) for t in d['trips'])
     res.sort(key=lambda d: (not d['name'].startswith('Siguldas AO'), first(d)))
+    seen = {}
+    for d in res:
+        seen[d['name']] = seen.get(d['name'], 0) + 1
+        if seen[d['name']] > 1: d['name'] += ' · %d. variants' % seen[d['name']]
     return res
 
 PUBLIC = []
