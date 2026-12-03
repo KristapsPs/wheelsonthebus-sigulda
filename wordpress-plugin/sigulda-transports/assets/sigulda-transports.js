@@ -123,6 +123,9 @@
     return HOL.some(function (h) { return iso >= h[0] && iso <= h[1]; }) ? 'holiday' : 'weekday';
   }
   // Atsauces laiks: "tagad" (seko pulkstenim) vai lietotāja izvēlēts laiks (nemainās automātiski).
+  // Laiks "tagad" attiecas tikai uz konkrētu dienas veidu: pagājušie reisi tiek pelēkoti un "nākamie" izcelti
+  // tikai tad, ja izvēlēts dienas veids (nevis "Visas dienas") un laiks nav automātiskais 05:00 citai dienai.
+  function marks() { return S.day !== 'all' && !S.autoEarly; }
   function setRef(t, live, early) {
     S.ref = t; S.live = !!live; S.autoEarly = !!early; S.trip = -1;
     var inp = $('sig-tr-time'); if (inp && inp.value !== t) inp.value = t;
@@ -257,12 +260,12 @@
     }
     var refM = toMin(S.ref);
     if (!vt.some(function (x) { return x.i === S.trip; })) {
-      var nx = vt.filter(function (x) { var tt = ab ? x.t.t[ab[0]] : firstT(x.t); return tt && toMin(tt) >= refM; })[0];
+      var nx = marks() ? vt.filter(function (x) { var tt = ab ? x.t.t[ab[0]] : firstT(x.t); return tt && toMin(tt) >= refM; })[0] : null;
       S.trip = (nx || vt[0]).i;
     }
     $('sig-tr-chips').innerHTML = vt.map(function (x) {
       var tt = ab ? x.t.t[ab[0]] : firstT(x.t);
-      var past = tt && toMin(tt) < refM;
+      var past = marks() && tt && toMin(tt) < refM;
       return '<button type="button" class="sig-tr-chip' + (x.i === S.trip ? ' is-selected' : '') + (past && x.i !== S.trip ? ' is-dim' : '') + '" data-trip="' + (+x.i) + '">' +
         '<div class="sig-tr-chip-time">' + (tt || '—') + '</div><div class="sig-tr-chip-sub">' + esc(dayShort(x.t)) + '</div></button>';
     }).join('');
@@ -333,7 +336,7 @@
 
   function renderContext() {
     var dl = { all: 'Visas dienas', weekday: 'Darba dienas', weekend: 'Brīvdienas', holiday: 'Skolēnu brīvdienas' }[S.day];
-    $('sig-tr-context-label').textContent = dl + ' · ' + (S.live ? 'tagad, plkst. ' : 'no plkst. ') + S.ref;
+    $('sig-tr-context-label').textContent = dl + ' · ' + (S.day === 'all' ? 'visi reisi' : S.autoEarly ? 'visi dienas reisi' : (S.live ? 'tagad, plkst. ' : 'no plkst. ') + S.ref);
     $('sig-tr-holiday-alert').classList.toggle('is-visible', S.day === 'holiday');
     $('sig-tr-clear-search').classList.toggle('is-visible', !!S.q);
   }
@@ -359,6 +362,11 @@
     L.tileLayer(tileUrl, { maxZoom: 18, className: 'sig-tr-tiles', attribution: esc(CFG.tileAttribution || '© OpenStreetMap') }).addTo(map);
     netLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
+    map.on('click', function (e) {
+      if (!picking) return;
+      picking = false; $('sig-tr-map').classList.remove('is-picking');
+      showNear([e.latlng.lat, e.latlng.lng], 0, 'map');
+    });
     map.on('popupopen', function (e) {
       var el = e.popup.getElement(); if (!el) return;
       el.querySelectorAll('[data-open]').forEach(function (b) {
@@ -375,15 +383,29 @@
         if (!d.sid) return;
         var idx = []; d.sid.forEach(function (x, i) { if (x === sid) idx.push(i); });
         if (!idx.length) return;
-        var times = [];
-        d.trips.forEach(function (t) { if (!dayOk(t)) return; idx.forEach(function (i) { if (ex(t.t[i]) && i < d.stops.length - 1) times.push(t.t[i]); }); });
-        times.sort();
-        out.push({ r: r, di: di, d: d, times: times });
+        var times = [], arr = [];
+        d.trips.forEach(function (t) {
+          if (!dayOk(t)) return;
+          idx.forEach(function (i) { if (!ex(t.t[i])) return; if (i < d.stops.length - 1) times.push(t.t[i]); else arr.push(t.t[i]); });
+        });
+        times.sort(); arr.sort();
+        out.push({ r: r, di: di, d: d, times: times, arr: arr, end: !times.length && arr.length > 0 });
       });
     });
     return out;
   }
 
+  // Laiki pieturas logā: šodienas režīmā agrākie pelēki, nākamie 3 treknrakstā; citām dienām - visi laiki.
+  function popupTimes(x, ref) {
+    var list = x.end ? x.arr : x.times, pre = x.end ? 'Galapunkts · pienāk: ' : '';
+    if (!list.length) return 'Izvēlētajās dienās nekursē';
+    var cap = function (a) { return a.length > 12 ? a.slice(0, 12).join(', ') + ' …' : a.join(', '); };
+    if (!marks()) return pre + (x.end ? '' : 'Laiki: ') + cap(list);
+    var past = list.filter(function (t) { return toMin(t) < ref; }), fut = list.filter(function (t) { return toMin(t) >= ref; });
+    var out = past.length ? '<span class="sig-tr-pop-past">Agrāk: ' + cap(past.slice(-4)) + '</span><br>' : '';
+    if (!fut.length) return out + pre + 'Pēc ' + S.ref + ' vairs nav';
+    return out + pre + (x.end ? '' : 'Nākamie: ') + '<strong>' + fut.slice(0, 3).join(', ') + '</strong>' + (fut.length > 3 ? ', ' + cap(fut.slice(3)) : '');
+  }
   function popupHtml(sid) {
     var st = STOP[sid], rows = stopRoutes(sid), ref = toMin(S.ref);
     var html = '<div class="sig-tr-pop"><div class="sig-tr-pop-title">' + esc(st.n) + '</div>';
@@ -392,11 +414,11 @@
       if (!g.length) return;
       html += '<div class="sig-tr-pop-group">' + (k === 'public' ? 'Sabiedriskais transports' : 'Skolēnu autobusi') + '</div>';
       g.forEach(function (x) {
-        var next = x.times.filter(function (t) { return toMin(t) >= ref; }).slice(0, 3);
+        var line = popupTimes(x, ref);
         var label = x.r.kind === 'school' ? x.r.area + ' ' + (x.r.num !== '–' ? x.r.num : '') : x.r.num;
         html += '<div class="sig-tr-pop-row"><span class="sig-tr-num' + (k === 'school' ? ' is-school' : '') + '">' + esc(label) + '</span>' +
           '<span class="sig-tr-pop-dir">' + esc(x.d.name) + '<br><span class="sig-tr-pop-times">' +
-          (next.length ? 'Nākamie: <strong>' + next.join(', ') + '</strong>' : (x.times.length ? 'Pirmais reiss: <strong>' + x.times[0] + '</strong>' : 'Izvēlētajās dienās nekursē')) + '</span></span>' +
+          line + '</span></span>' +
           '<button type="button" class="sig-tr-popup-btn" data-open="' + esc(x.r.id) + '|' + x.di + '">Atvērt</button></div>';
       });
     });
@@ -545,7 +567,7 @@
     root.querySelectorAll('#sig-tr-cat-bar .sig-tr-cat-pill').forEach(function (b) { b.classList.toggle('is-active', b.dataset.cat === S.cat); });
     renderAreas();
   }
-  $('sig-tr-reset').addEventListener('click', function () { S.q = ''; $('sig-tr-search').value = ''; S.day = 'all'; S.cat = 'vtu'; S.area = 'all'; syncPills(); clearAB(); drawMap(true); });
+  $('sig-tr-reset').addEventListener('click', function () { S.q = ''; $('sig-tr-search').value = ''; S.day = todayType(); setRef(hhmm(new Date()), true); S.cat = 'vtu'; S.area = 'all'; syncPills(); clearAB(); drawMap(true); });
   $('sig-tr-search').addEventListener('input', function () { S.q = this.value.trim(); render(); });
   $('sig-tr-clear-search').addEventListener('click', function () { S.q = ''; $('sig-tr-search').value = ''; render(); });
 
@@ -594,18 +616,44 @@
   function nextAt(sid) {
     var ref = toMin(S.ref), out = [];
     stopRoutes(sid).forEach(function (x) {
-      var t = x.times.filter(function (v) { return toMin(v) >= ref; })[0];
+      var t = x.times.filter(function (v) { return !marks() || toMin(v) >= ref; })[0];
       if (t) out.push({ t: t, r: x.r, di: x.di });
     });
     return out.sort(function (a, b) { return toMin(a.t) - toMin(b.t); }).slice(0, 3);
   }
   function locate() {
     var btn = $('sig-tr-locate'), box = $('sig-tr-near');
-    if (!navigator.geolocation) { toast('Šī pārlūkprogramma neatbalsta atrašanās vietas noteikšanu'); return; }
+    if (!navigator.geolocation) { locFallback('Šī pārlūkprogramma nenosaka atrašanās vietu.'); return; }
     btn.disabled = true; btn.setAttribute('aria-busy', 'true');
     navigator.geolocation.getCurrentPosition(function (p) {
       btn.disabled = false; btn.removeAttribute('aria-busy');
-      var me = [p.coords.latitude, p.coords.longitude], acc = Math.min(p.coords.accuracy || 0, 2000);
+      showNear([p.coords.latitude, p.coords.longitude], Math.min(p.coords.accuracy || 0, 2000), 'gps');
+    }, function (err) {
+      btn.disabled = false; btn.removeAttribute('aria-busy');
+      locFallback(err && err.code === 1 ? 'Pārlūks neļauj noteikt atrašanās vietu.' : 'Atrašanās vietu neizdevās noteikt.');
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  }
+  // Ja ģeolokācija liegta vai nav pieejama: norādīt vietu kartē vai izvēlēties pieturu sarakstā.
+  var picking = false;
+  function locFallback(msg) {
+    var box = $('sig-tr-near');
+    box.innerHTML = '<div class="sig-tr-near-head"><strong>' + esc(msg) + '</strong><button type="button" class="sig-tr-near-close" data-near-close aria-label="Aizvērt">×</button></div>' +
+      '<p class="sig-tr-near-note" style="margin:0 0 10px;">Norādiet, kur atrodaties, un parādīsim tuvākās pieturas:</p>' +
+      '<div class="sig-tr-near-act"><button type="button" class="sig-tr-btn-outline" data-near-pick>Norādīt vietu kartē</button><button type="button" class="sig-tr-btn-outline" data-near-list>Izvēlēties pieturu sarakstā</button></div>' +
+      '<p class="sig-tr-near-note">Lai atļautu automātisku noteikšanu: pārlūka iestatījumos atļaujiet šai vietnei piekļuvi atrašanās vietai (iPhone: Iestatījumi → Privātums → Atrašanās vietas pakalpojumi → Safari vietnes).</p>';
+    box.hidden = false;
+  }
+  function startPick() {
+    if (!map) return;
+    picking = true;
+    if (isMobileLayout()) setMob('map');
+    $('sig-tr-map').classList.add('is-picking');
+    $('sig-tr-near').hidden = true;
+    map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Pieskarieties kartē vietai, kur atrodaties');
+  }
+  function showNear(me, acc, how) {
+    var box = $('sig-tr-near');
       var key = S.mode === 'school' ? 's' : 'p';
       var near = D.stops.filter(function (st) { return st.k.indexOf(key) >= 0 && stopRoutes(st.id).length; })
         .map(function (st) { return { st: st, d: distM(me, [st.la, st.lo]) }; })
@@ -613,6 +661,7 @@
       if (!near.length) { toast('Tuvumā pieturas netika atrastas'); return; }
       var far = near[0].d > 5000;
       box.innerHTML = '<div class="sig-tr-near-head"><strong>Tuvākās pieturas</strong>' + (far ? ' <span class="sig-tr-near-warn">jūs atrodaties tālu no maršrutu tīkla</span>' : '') +
+        '<button type="button" class="sig-tr-near-pickagain" data-near-pick>' + (how === 'map' ? 'Mainīt vietu' : 'Norādīt kartē') + '</button>' +
         '<button type="button" class="sig-tr-near-close" data-near-close aria-label="Aizvērt">×</button></div><ol class="sig-tr-near-list">' +
         near.map(function (x) {
           var n = nextAt(x.st.id), walk = Math.max(1, Math.round(x.d * 1.3 / 80));
@@ -620,23 +669,20 @@
           return '<li><div class="sig-tr-near-row"><span class="sig-tr-near-name">' + esc(x.st.n) + '</span><span class="sig-tr-near-dist">' + dtxt + (x.d < 3000 ? ' · ~' + walk + ' min kājām' : '') + '</span></div>' +
             '<div class="sig-tr-near-next">' + (n.length ? n.map(function (y) {
               return '<button type="button" class="sig-tr-near-trip" data-open="' + esc(y.r.id) + '|' + y.di + '"><strong>' + y.t + '</strong> ' + (y.r.kind === 'school' ? esc(y.r.area + ' ' + y.r.num) : 'Nr. ' + esc(y.r.num)) + '</button>';
-            }).join('') : '<span class="sig-tr-near-none">pēc ' + S.ref + ' reisu nav</span>') + '</div>' +
+            }).join('') : '<span class="sig-tr-near-none">' + (marks() ? 'pēc ' + S.ref + ' reisu nav' : 'izvēlētajās dienās reisu nav') + '</span>') + '</div>' +
             '<div class="sig-tr-near-act"><button type="button" data-near-map="' + x.st.id + '">Kartē ›</button><button type="button" data-near-from="' + esc(x.st.n) + '">Braukt no šejienes</button></div></li>';
         }).join('') + '</ol><p class="sig-tr-near-note">Atrašanās vieta tiek izmantota tikai jūsu pārlūkprogrammā un netiek nosūtīta vai saglabāta.</p>';
       box.hidden = false;
       if (map) {
         if (meLayer) meLayer.remove();
         meLayer = L.layerGroup([
-          L.circle(me, { radius: acc, color: '#2563eb', weight: 1, fillOpacity: 0.08, interactive: false }),
+          L.circle(me, { radius: acc || 1, color: '#2563eb', weight: acc ? 1 : 0, fillOpacity: acc ? 0.08 : 0, interactive: false }),
           L.circleMarker(me, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Jūs esat šeit')
         ]).addTo(map);
         if (isMobileLayout()) setMob('map');
         map.fitBounds(L.latLngBounds([me].concat(near.slice(0, 3).map(function (x) { return [x.st.la, x.st.lo]; }))), { padding: [40, 40], maxZoom: 16 });
       }
-    }, function (err) {
-      btn.disabled = false; btn.removeAttribute('aria-busy');
-      toast(err && err.code === 1 ? 'Piekļuve atrašanās vietai liegta. To var atļaut pārlūka iestatījumos.' : 'Atrašanās vietu neizdevās noteikt');
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function showStopOnMap(sid) {
     if (!map || !STOP[sid]) return;
@@ -653,6 +699,8 @@
   var nearBox = $('sig-tr-near');
   if (nearBox) nearBox.addEventListener('click', function (e) {
     var b;
+    if ((b = e.target.closest('[data-near-pick]'))) { startPick(); return; }
+    if ((b = e.target.closest('[data-near-list]'))) { nearBox.hidden = true; if (isMobileLayout()) setMob('list'); var sel = $('sig-tr-from'); sel.scrollIntoView({ behavior: 'smooth', block: 'center' }); sel.focus(); return; }
     if ((b = e.target.closest('[data-near-close]'))) { nearBox.hidden = true; if (meLayer) { meLayer.remove(); meLayer = null; } return; }
     if ((b = e.target.closest('[data-near-map]'))) { showStopOnMap(+b.getAttribute('data-near-map')); return; }
     if ((b = e.target.closest('[data-open]'))) { var p = b.getAttribute('data-open').split('|'); openRoute(p[0], +p[1]); return; }

@@ -93,3 +93,9 @@
     #sigulda-transport-app .sig-tr-near-act { display:flex; gap:12px; margin-top:6px; }
     #sigulda-transport-app .sig-tr-near-act button { font:inherit; font-size:12px; font-weight:600; color:var(--sig-orange); background:none; border:0; padding:0; cursor:pointer; }
     #sigulda-transport-app .sig-tr-near-note { margin:8px 0 0; font-size:11.5px; color:var(--sig-muted); }
+    #sigulda-transport-app .sig-tr-pop-past, .sig-tr-pop-past { color:#9a8f87; font-size:11.5px; }
+    #sigulda-transport-app .sig-tr-near-pickagain { margin-left:auto; font:inherit; font-size:12px; font-weight:600; color:var(--sig-orange); background:none; border:0; cursor:pointer; padding:2px 4px; }
+    #sigulda-transport-app .sig-tr-near-pickagain + .sig-tr-near-close { margin-left:0; }
+    #sigulda-transport-app .sig-tr-near-act .sig-tr-btn-outline { padding:7px 12px; }
+    #sig-tr-map.is-picking, #sig-tr-map.is-picking .leaflet-interactive { cursor:crosshair; }
+    #sig-tr-map.is-picking { outline:3px solid var(--sig-orange); outline-offset:-3px; }

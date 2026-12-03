@@ -14,6 +14,7 @@ Group.prototype.clearLayers=function(){this._items=[]};
 Group.prototype.eachLayer=function(f){this._items.forEach(f)};
 function Map(){this._h={};window.__map=this}
 ['setView','fitBounds','invalidateSize','closePopup'].forEach(function(k){Map.prototype[k]=function(){__calls.push(k);return this}});
+Map.prototype.getContainer=function(){return document.getElementById('sig-tr-map')};
 Map.prototype.on=function(e,f){(this._h[e]||(this._h[e]=[])).push(f);return this};
 window.L={map:function(){return new Map()},tileLayer:function(u){window.__lastTile=u;return {addTo:function(){}}},layerGroup:function(a){return new Group(a)},circle:function(a,o){return new Layer('circle',a,o)},
  polyline:function(a,o){window.__lines=(window.__lines||0)+1;window.__maxpts=Math.max(window.__maxpts||0,a.length);return new Layer('line',a,o)},circleMarker:function(a,o){return new Layer('marker',a,o)},latLngBounds:function(a){return a}};
