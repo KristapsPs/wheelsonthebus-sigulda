@@ -39,6 +39,8 @@ open(os.path.join(work, 'ok.html'), 'w', encoding='utf-8').write(page('data.json
 open(os.path.join(work, 'evil.html'), 'w', encoding='utf-8').write(page('evil.json'))
 open(os.path.join(work, 'xorigin.html'), 'w', encoding='utf-8').write(page('data.json', {'dataUrl': 'https://evil.example/data.json'}))
 open(os.path.join(work, 'badtile.html'), 'w', encoding='utf-8').write(page('data.json', {'tileUrl': 'javascript:alert(1)'}))
+open(os.path.join(work, 'walk.html'), 'w', encoding='utf-8').write(page('data.json', {'walkUrl': 'https://sigtr-api.example.lv/api/v1/walk'}))
+open(os.path.join(work, 'badwalk.html'), 'w', encoding='utf-8').write(page('data.json', {'walkUrl': 'https://evil.example/steal?x='}))
 
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(type('Q', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=work))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -90,6 +92,29 @@ with sync_playwright() as p:
     pg.goto(base + 'badtile.html'); pg.wait_for_timeout(500)
     print('Nedrošs flīžu URL')
     check(pg.evaluate("window.__lastTile || ''").startswith('https://tile.openstreetmap.org/'), 'javascript: flīžu URL aizstāts ar noklusējumu')
+
+    print('Kājāmgājēja ceļš')
+    GEO = "navigator.geolocation.getCurrentPosition=(s,e)=>s({coords:{latitude:57.155,longitude:24.858,accuracy:20}});"
+    for name, body, expect in [('walk.html', '{"shape":"_}~{I_ctvC??","distance_m":312,"duration_s":251}', 'ielām'),
+                               ('walk.html', '{"shape":"<img src=x>","distance_m":1}', 'taisnē'),
+                               ('badwalk.html', None, 'taisnē')]:
+        ctx = b.new_context(); pg = ctx.new_page(); reqs = []; lines = []
+        pg.add_init_script(GEO)
+        pg.on('request', lambda r: reqs.append(r.url))
+        if body:
+            pg.route('https://sigtr-api.example.lv/**', lambda r, *_a, body=body: r.fulfill(status=200, content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}, body=body))
+        pg.goto(base + name); pg.wait_for_timeout(400)
+        pg.click('#sig-tr-locate'); pg.wait_for_timeout(500)
+        note = pg.inner_text('.sig-tr-near-walk')
+        wreq = [u for u in reqs if '/api/v1/walk' in u or 'evil.example' in u]
+        if name == 'badwalk.html':
+            check(not wreq and expect in note, 'nederīgs walkUrl netiek izmantots (pieprasījuma nav, taisna līnija)')
+        elif expect == 'ielām':
+            check(len(wreq) == 1 and 'from=57.15500,24.85800' in wreq[0] and 'ielām' in note, 'ceļš pa ielām no API: pieprasījums ar koordinātām, uzraksts "pa ielām"')
+            check('pašvaldības serverim' in pg.inner_text('#sig-tr-near'), 'lietotājs informēts, ka vieta tiek nosūtīta serverim')
+        else:
+            check('taisnē' in note and pg.locator('#sigulda-transport-app img[src=x]').count() == 0, 'bojāta API atbilde ignorēta, paliek taisna līnija')
+        ctx.close()
     b.close()
 srv.shutdown(); shutil.rmtree(work)
 print('\nVisi testi izdevās.' if not fail else '\nNEIZDEVĀS: %d' % fail)

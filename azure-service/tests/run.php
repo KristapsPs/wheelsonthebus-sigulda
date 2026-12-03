@@ -149,6 +149,31 @@ ok(api('/api/v1/departures', ['stop' => '0', 'date' => '2027-02-30'])['code'] ==
 Api::handle('POST', '/api/v1/network', [], ['HTTP_X_API_KEY' => 'test-key-123']);
 ok(Response::$captured['code'] === 405, 'POST uz API → 405');
 
+echo "Kājāmgājēja ceļš (/api/v1/walk)\n";
+Config::set('PUBLIC_ORIGINS', 'https://sigulda.lv');
+Config::set('WALK_PER_IP', '2');
+$W = static function (array $q, array $srv = []) {
+    \SigTr\Http\Walk::handle('GET', $q, $srv + ['HTTP_ORIGIN' => 'https://sigulda.lv', 'HTTP_X_FORWARDED_FOR' => '1.2.3.4, 10.0.0.9:51234']);
+    return Response::$captured;
+};
+$okq = ['from' => '57.15500,24.85800', 'to' => '57.15351,24.85465'];
+ok($W($okq, ['HTTP_ORIGIN' => 'https://evil.example'])['code'] === 403, 'sveša izcelsme → 403');
+ok($W(['from' => '57.1;DROP', 'to' => '1,2'])['code'] === 400, 'nederīgas koordinātas → 400');
+ok($W(['from' => '56.95000,24.10000', 'to' => '57.15351,24.85465'])['code'] === 422, 'punkts ārpus novada (Rīga) → 422');
+ok($W(['from' => '57.25000,24.85800', 'to' => '57.15351,24.85465'])['code'] === 422, 'tālāk par 3 km → 422');
+$r1 = $W($okq);
+ok($r1['code'] === 502 && hdr($r1, 'Access-Control-Allow-Origin') === 'https://sigulda.lv' && hdr($r1, 'Cache-Control') === 'no-store', 'bez Azure Maps atslēgas → 502 ar CORS galvenēm (front-end rāda taisnu līniju)');
+$W($okq);
+ok($W($okq)['code'] === 429, 'limits uz IP: 3. pieprasījums 10 min logā → 429');
+ok($W($okq, ['HTTP_X_FORWARDED_FOR' => '5.6.7.8'])['code'] === 502, 'cits IP netiek bloķēts');
+ok(!Db::one("SELECT k FROM rate_limit WHERE k LIKE '%1.2.3.4%'"), 'IP adrese netiek glabāta (tikai HMAC)');
+$parsed = \SigTr\RouteLine::parse(['type' => 'FeatureCollection', 'features' => [
+    ['type' => 'Feature', 'geometry' => ['type' => 'Point', 'coordinates' => [24.858, 57.155]], 'properties' => ['type' => 'Waypoint']],
+    ['type' => 'Feature', 'geometry' => ['type' => 'MultiLineString', 'coordinates' => [[[24.858, 57.155], [24.857, 57.1545], [24.85465, 57.15351]]]], 'properties' => ['type' => 'RoutePath', 'distanceInMeters' => 312, 'durationInSeconds' => 251]],
+]]);
+ok(count($parsed['line']) === 3 && $parsed['line'][0] === [57.155, 24.858] && $parsed['dist'] === 312 && $parsed['dur'] === 251, 'Azure Maps atbildes parsēšana (lng/lat → lat/lng, attālums, ilgums)');
+ok(\SigTr\Http\Walk::clientIp(['HTTP_X_FORWARDED_FOR' => '6.6.6.6, 9.9.9.9:443']) === '9.9.9.9', 'klienta IP - pēdējais X-Forwarded-For ieraksts (klienta viltotais ignorēts)');
+
 echo "Plānotāja piekļuve\n";
 Config::set('APP_ROLE', 'api');
 ok(admin('GET', '/admin', ['HTTP_X_MS_CLIENT_PRINCIPAL_NAME' => 'planotajs@sigulda.lv', 'HTTP_X_MS_CLIENT_PRINCIPAL_IDP' => 'aad'])['code'] === 403, 'API lietotnē viltotas Easy Auth galvenes neko nedod (403)');

@@ -96,3 +96,9 @@ CREATE TABLE IF NOT EXISTS audit (
   entity_id VARCHAR(60) NOT NULL,
   detail TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS rate_limit (
+  k CHAR(64) NOT NULL PRIMARY KEY,
+  n INT NOT NULL,
+  reset_at INT NOT NULL
+);

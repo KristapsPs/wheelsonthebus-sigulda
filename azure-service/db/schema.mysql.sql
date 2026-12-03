@@ -98,3 +98,10 @@ CREATE TABLE IF NOT EXISTS audit (
   detail TEXT NOT NULL,
   KEY idx_audit_at (at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Kājāmgājēju ceļa pieprasījumu limits (k = HMAC no IP un laika loga; pati IP adrese netiek glabāta).
+CREATE TABLE IF NOT EXISTS rate_limit (
+  k CHAR(64) NOT NULL PRIMARY KEY,
+  n INT NOT NULL,
+  reset_at INT NOT NULL
+) ENGINE=InnoDB;

@@ -75,6 +75,25 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: object, properties: { stops: { type: array, items: { type: object, properties: { stop: { $ref: '#/components/schemas/Stop' }, distance_m: { type: integer } } } } } } } } }
         '400': { description: Nederīgi parametri }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/walk:
+    get:
+      summary: Kājāmgājēja ceļš pa ielām līdz pieturai (izsauc apmeklētāja pārlūks)
+      description: |
+        Bez API atslēgas. Atļauts tikai no izcelsmēm PUBLIC_ORIGINS (CORS), abiem punktiem Siguldas novadā un
+        attālumam līdz 3 km. Limits uz IP (WALK_PER_IP / 10 min) un dienā kopā (WALK_DAILY_CAP).
+        Koordinātas netiek žurnālētas vai saglabātas. Azure Maps Route Directions 2025-01-01, travelMode=walking.
+      security: []
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, pattern: '^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$' }, description: 'lat,lng' }
+        - { name: to, in: query, required: true, schema: { type: string }, description: 'lat,lng' }
+        - { name: Origin, in: header, required: true, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { shape: { type: string, description: 'Google polyline 1e5' }, distance_m: { type: integer }, duration_s: { type: integer } } } } } }
+        '400': { description: Nederīgi parametri }
+        '403': { description: Izcelsme nav atļauta }
+        '422': { description: Ārpus novada vai tālāk par 3 km }
+        '429': { description: Pārsniegts limits }
+        '502': { description: Azure Maps nav pieejams vai nav konfigurēts }
   /api/v1/departures:
     get:
       summary: Atiešanas laiki pieturā konkrētā datumā (dienas veids pēc datuma un skolēnu brīvdienām)

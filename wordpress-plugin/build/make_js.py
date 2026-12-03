@@ -115,6 +115,8 @@ R("""    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   """    var tileUrl = /^https:\\/\\/[^\\s"'<>]+$/.test(CFG.tileUrl || '') ? CFG.tileUrl : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
     L.tileLayer(tileUrl, { maxZoom: 18, className: 'sig-tr-tiles', attribution: esc(CFG.tileAttribution || '© OpenStreetMap') }).addTo(map);""")
 
+R("""  var WALK_URL = '';""", """  var WALK_URL = /^https:\\/\\/[a-z0-9.-]+(:\\d{2,5})?\\/api\\/v1\\/walk$/i.test(CFG.walkUrl || '') ? CFG.walkUrl : '';""")
+
 # izlases (favorites) atliekas
 i = s.index("  var favs = [];"); j = s.index("  var now = new Date();"); s = s[:i] + s[j:]
 i = s.index("  function toggleFav(id) {"); j = s.index("  function isMobileLayout()"); s = s[:i] + s[j:]

@@ -172,6 +172,11 @@ final class Sig_Tr_Admin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row">Ceļš līdz pieturai</th>
+						<td><label><input type="checkbox" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[walk_routing]" value="1" <?php checked( 1, (int) $s['walk_routing'] ); ?>> Rādīt kājāmgājēja ceļu pa ielām (Azure Maps)</label>
+						<p class="description">Apmeklētāja pārlūks nosūta savu atrašanās vietu un pieturu uz API <code>/api/v1/walk</code>. Azure pusē jābūt <code>AZURE_MAPS_KEY</code> un <code>PUBLIC_ORIGINS</code> ar šīs vietnes adresi; vietnes CSP <code>connect-src</code> jāatļauj API adrese. Izslēgts - rāda taisnu līniju.</p></td>
+					</tr>
+					<tr>
 						<th scope="row">Fonts</th>
 						<td><label><input type="checkbox" name="<?php echo esc_attr( Sig_Tr_Settings::OPTION ); ?>[load_font]" value="1" <?php checked( 1, (int) $s['load_font'] ); ?>> Ielādēt Inter no Google Fonts</label>
 						<p class="description">Pēc noklusējuma izslēgts (GDPR). Ieteicams fontu ielādēt lokāli tēmā.</p></td>

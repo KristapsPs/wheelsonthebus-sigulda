@@ -127,6 +127,10 @@ final class Sigulda_Transports {
 			'tileUrl'         => Sig_Tr_Settings::get( 'tile_url' ),
 			'tileAttribution' => Sig_Tr_Settings::get( 'tile_attribution' ),
 		);
+		// Kājāmgājēja ceļš pa ielām (Azure Maps caur pašvaldības API): tikai, ja ieslēgts un API adrese iestatīta.
+		if ( Sig_Tr_Settings::get( 'walk_routing' ) && Sig_Tr_Settings::get( 'api_url' ) ) {
+			$config['walkUrl'] = Sig_Tr_Settings::get( 'api_url' ) . '/api/v1/walk';
+		}
 
 		$state          = get_option( Sig_Tr_Sync::STATE_OPTION, array() );
 		$sig_tr_config  = wp_json_encode( $config, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );

@@ -26,6 +26,7 @@ final class Sig_Tr_Settings {
 			'tile_attribution' => '© OpenStreetMap',
 			'api_url'          => '',
 			'load_font'        => 0,
+			'walk_routing'     => 0,
 		);
 	}
 
@@ -64,6 +65,7 @@ final class Sig_Tr_Settings {
 		$out['api_url'] = preg_match( '#^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{2,5})?$#i', $api ) ? strtolower( $api ) : '';
 
 		$out['load_font'] = empty( $in['load_font'] ) ? 0 : 1;
+		$out['walk_routing'] = empty( $in['walk_routing'] ) ? 0 : 1;
 		return $out;
 	}
 

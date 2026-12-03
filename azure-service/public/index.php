@@ -29,6 +29,10 @@ if ($path === '/healthz') {
     Response::json(['ok' => true], 200, ['Cache-Control: no-store']);
     exit;
 }
+if ($path === '/api/v1/walk' && in_array($role, ['api', 'all'], true)) {
+    \SigTr\Http\Walk::handle($method, $_GET, $_SERVER);
+    exit;
+}
 if (str_starts_with($path, '/api/') && in_array($role, ['api', 'all'], true)) {
     \SigTr\Http\Api::handle($method, $path, $_GET, $_SERVER);
     exit;

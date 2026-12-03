@@ -70,7 +70,7 @@ Spraudnis paredzēts pašvaldības vietnei, tāpēc veidots ar minimālu uzbruku
 script-src 'self' https://cdnjs.cloudflare.com;
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: https://tile.openstreetmap.org;   (vai jūsu flīžu serviss)
-connect-src 'self';
+connect-src 'self' https://sigtr-api.azurewebsites.net;   (tikai, ja ieslēgts "Ceļš līdz pieturai")
 ```
 Funkcijai "Mana atrašanās vieta" vietne nedrīkst aizliegt ģeolokāciju: ja tiek sūtīta `Permissions-Policy` galvene, tajā jābūt `geolocation=(self)`.
 

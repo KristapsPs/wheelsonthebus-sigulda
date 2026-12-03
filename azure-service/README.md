@@ -29,6 +29,7 @@ Pilns līgums: [`openapi.yaml`](openapi.yaml). Visiem `/api/v1/*` vajadzīga gal
 | `GET /api/v1/stops` | Kartes pieturas |
 | `GET /api/v1/stops/nearest?lat&lng&limit&kind` | Tuvākās pieturas (atrašanās vieta netiek žurnālēta) |
 | `GET /api/v1/departures?stop&date&from&limit` | Atiešanas laiki pieturā konkrētā datumā (dienas veids no datuma un brīvdienām) |
+| `GET /api/v1/walk?from=lat,lng&to=lat,lng` | Kājāmgājēja ceļš pa ielām līdz pieturai (Azure Maps, `walking`). **Vienīgais galapunkts, ko izsauc apmeklētāja pārlūks:** bez atslēgas, bet tikai no `PUBLIC_ORIGINS`, abi punkti novadā, līdz 3 km, limits 30 pieprasījumi / 10 min uz IP un 5000 dienā kopā. Koordinātas netiek žurnālētas vai saglabātas. |
 | `GET /healthz` | Veselības pārbaude (bez atslēgas) |
 
 ### Datu mainīgie (`/api/v1/network`)
@@ -77,7 +78,7 @@ Metadati (ETag, pēdējās sinhronizācijas laiks, kļūda) glabājas `wp_option
 
 - **Divas lietotnes:** `sigtr-admin` ar App Service Authentication "Require authentication" (Entra ID, "Assignment required" uzņēmuma lietotnē) - neautentificēts pieprasījums lietotni nesasniedz. Lietotne papildus pārbauda `X-MS-CLIENT-PRINCIPAL-NAME` pret `ADMIN_USERS`. `sigtr-api` lietotnē plānotājs ir izslēgts arī tad, ja kāds viltotu Easy Auth galvenes (tests to pārbauda).
 - **API atslēga:** serverī glabājas tikai SHA-256 (`API_KEY_SHA256`), salīdzināšana ar `hash_equals`. Atslēgu maiņa bez pārtraukuma: pievieno jaunu jaucējvērtību, nomaina WordPress, izņem veco.
-- **Tīkls:** `sigtr-api` → Access restrictions: atļaut tikai sigulda.lv servera IP (un, ja vajag, pašvaldības tīklu). MySQL - privātā piekļuve (VNet) vai tikai App Service izejošās IP; TLS obligāts.
+- **Tīkls:** ja kājāmgājēja ceļš (`/api/v1/walk`) ir ieslēgts, `sigtr-api` jābūt sasniedzamam no apmeklētāju pārlūkiem, tāpēc IP ierobežojumu visai lietotnei nevar likt. Pārējos galapunktus aizsargā API atslēga, `/walk` - izcelsmes pārbaude, limiti un dienas kopējais limits (izmaksu griesti). Ja `/walk` nelieto - Access restrictions: tikai sigulda.lv servera IP. Papildu aizsardzībai var likt Azure Front Door ar WAF. MySQL - privātā piekļuve (VNet) vai tikai App Service izejošās IP; TLS obligāts.
 - **Noslēpumi:** Key Vault atsauces (DB parole, `APP_SECRET`, `AZURE_MAPS_KEY`); Managed Identity lietotnēm.
 - **Plānotāja formas:** CSRF marķieris (HMAC ar `APP_SECRET`) + Origin pārbaude visos POST; stingrs CSP (tikai savi skripti + Leaflet ar SRI), `frame-ancestors 'none'`, `no-store`.
 - **Izvade:** HTML vienmēr caur `htmlspecialchars`; dati JS redaktoram - JSON ar `JSON_HEX_*` (nevar izlauzties no `<script>`); redaktors DOM veido ar `textContent`, bez `innerHTML` ar datiem.
@@ -96,7 +97,7 @@ Metadati (ETag, pēdējās sinhronizācijas laiks, kļūda) glabājas `wp_option
    - HTTPS Only = On, minimālais TLS 1.2, FTP = Disabled.
    - Application settings pēc `.env.example` (`APP_ROLE=api` / `APP_ROLE=admin`).
 4. **`sigtr-admin` → Authentication:** Microsoft (Entra ID), "Require authentication", "HTTP 302 redirect". Entra ID uzņēmuma lietotnē "Assignment required = Yes" un piešķirt tikai plānotājiem.
-5. **`sigtr-api` → Access restrictions:** Allow sigulda.lv servera IP; pārējiem Deny. **Always On = On** (lai WebJob darbojas pēc grafika).
+5. **`sigtr-api`:** Always On = On (lai WebJob darbojas pēc grafika). Ja `/api/v1/walk` neizmanto - Access restrictions: Allow sigulda.lv servera IP, pārējiem Deny. Ja izmanto - `PUBLIC_ORIGINS=https://sigulda.lv`, `AZURE_MAPS_KEY`, `APP_SECRET` arī šajā lietotnē, un Azure Maps kontā izmaksu brīdinājums.
 6. **WebJob** `sigtr-api` lietotnē: zip ar `deploy/webjob-import-gtfs/` (run.sh + settings.job), Type Triggered, grafiks `0 10 3 * * *` (WEBSITE_TIME_ZONE=Europe/Riga).
 7. **Sākotnējie dati:** Kudu/SSH konsolē `php bin/seed.php` (skolēnu maršruti un 3117/5624 no esošā prototipa) un `php bin/import-gtfs.php`.
 8. **API atslēga:** `php bin/new-api-key.php` → jaucējvērtība uz `API_KEY_SHA256`, atslēga uz sigulda.lv `wp-config.php` (`SIG_TR_API_KEY`).
@@ -108,7 +109,7 @@ Pēc izvietošanas pārbaudiet: `curl -i https://sigtr-api.../api/v1/meta` bez a
 
 ```bash
 python3 tests/make_sample_gtfs.py              # GTFS paraugs ar ceļu līnijām
-php tests/run.php                              # 46 testi: imports, API, piekļuve, CSRF, XSS, CSV
+php tests/run.php                              # 56 testi: imports, API, piekļuve, CSRF, XSS, CSV
 DB_DSN=sqlite:var/dev.sqlite php bin/seed.php
 DB_DSN=sqlite:var/dev.sqlite php bin/import-gtfs.php tests/sample-gtfs.zip
 DB_DSN=sqlite:var/dev.sqlite APP_ENV=development APP_ROLE=all DEV_USER=dev@sigulda.lv \
