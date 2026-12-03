@@ -726,6 +726,18 @@
     #sigulda-transport-app .sig-tr-near-act .sig-tr-btn-outline { padding:7px 12px; }
     #sig-tr-map.is-picking, #sig-tr-map.is-picking .leaflet-interactive { cursor:crosshair; }
     #sig-tr-map.is-picking { outline:3px solid var(--sig-orange); outline-offset:-3px; }
+    #sigulda-transport-app .sig-tr-pick-guide { position:absolute; z-index:1000; left:12px; right:12px; top:12px; background:#fff; border:2px solid var(--sig-orange); border-radius:12px; padding:12px 14px 12px; box-shadow:0 6px 20px rgba(70,50,41,.18); font-size:13px; line-height:1.45; color:var(--sig-brown); pointer-events:auto; }
+    #sigulda-transport-app .sig-tr-pick-title { font-weight:800; font-size:14px; margin:0 0 6px; padding-right:70px; }
+    #sigulda-transport-app .sig-tr-pick-steps { margin:0; padding-left:20px; }
+    #sigulda-transport-app .sig-tr-pick-steps li { margin:2px 0; }
+    #sigulda-transport-app .sig-tr-pick-cancel { position:absolute; top:10px; right:10px; font:inherit; font-size:12px; font-weight:700; padding:5px 10px; border-radius:99px; border:1px solid var(--sig-border); background:#fff; color:var(--sig-brown); cursor:pointer; }
+    #sigulda-transport-app .sig-tr-pick-cancel:hover { border-color:var(--sig-orange); }
+    #sigulda-transport-app .sig-tr-map-box.is-picking-box .leaflet-top { top:auto; bottom:28px; }
+    #sigulda-transport-app .sig-tr-pick-short { display:none; font-weight:700; padding-right:70px; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact { padding:8px 12px; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-title, #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-steps { display:none; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-short { display:block; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-cancel { top:5px; }
 
   </style>
 </head>
@@ -1328,9 +1340,11 @@
     }).addTo(map);
     netLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
+    // Kad lietotājs sāk tuvināt vai pārvietot karti, instrukcija saraujas vienā rindā, lai neaizsedz karti.
+    map.on('zoomstart movestart', function () { var g = $('sig-tr-pick-guide'); if (g && picking && g.dataset.ready) g.classList.add('is-compact'); });
     map.on('click', function (e) {
       if (!picking) return;
-      picking = false; $('sig-tr-map').classList.remove('is-picking');
+      stopPick();
       showNear([e.latlng.lat, e.latlng.lng], 0, 'map');
     });
     map.on('popupopen', function (e) {
@@ -1616,15 +1630,44 @@
       '<p class="sig-tr-near-note">Lai atļautu automātisku noteikšanu: pārlūka iestatījumos atļaujiet šai vietnei piekļuvi atrašanās vietai (iPhone: Iestatījumi → Privātums → Atrašanās vietas pakalpojumi → Safari vietnes).</p>';
     box.hidden = false;
   }
+  // Norādīšana kartē: virs kartes instrukcija ar soļiem un "Atcelt".
+  function pickGuide(show) {
+    var box = root.querySelector('.sig-tr-map-box'), g = $('sig-tr-pick-guide');
+    if (box) box.classList.toggle('is-picking-box', !!show);
+    if (!show) { if (g) g.remove(); return; }
+    if (g || !box) return;
+    g = document.createElement('div');
+    g.id = 'sig-tr-pick-guide'; g.className = 'sig-tr-pick-guide'; g.setAttribute('role', 'status');
+    g.innerHTML = '<div class="sig-tr-pick-title">Norādiet, kur atrodaties</div>' +
+      '<ol class="sig-tr-pick-steps">' +
+      '<li>Pietuviniet karti savai apkaimei: ar <strong>+</strong> pogu vai ar diviem pirkstiem.</li>' +
+      '<li>Pieskarieties kartē vietai, kur esat (mājām, ielai vai krustojumam).</li>' +
+      '<li>Zem kartes parādīsies tuvākās pieturas un nākamie reisi.</li></ol>' +
+      '<div class="sig-tr-pick-short">Pieskarieties vietai, kur esat</div>' +
+      '<button type="button" class="sig-tr-pick-cancel" data-pick-cancel>Atcelt</button>';
+    box.style.position = 'relative';
+    box.appendChild(g);
+    g.querySelector('[data-pick-cancel]').addEventListener('click', stopPick);
+  }
+  function stopPick() {
+    picking = false;
+    $('sig-tr-map').classList.remove('is-picking');
+    pickGuide(false);
+  }
   function startPick() {
     if (!map) return;
     picking = true;
     if (isMobileLayout()) setMob('map');
     $('sig-tr-map').classList.add('is-picking');
     $('sig-tr-near').hidden = true;
+    map.closePopup();
+    pickGuide(true);
+    if (meLayer) { meLayer.remove(); meLayer = null; }
+    map.setView([57.153, 24.855], 12);
     map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('Pieskarieties kartē vietai, kur atrodaties');
+    setTimeout(function () { var g = $('sig-tr-pick-guide'); if (g) g.dataset.ready = '1'; }, 800);
   }
+  document.addEventListener('keydown', function (e) { if (picking && e.key === 'Escape') stopPick(); });
   function showNear(me, acc, how) {
     var box = $('sig-tr-near');
       var key = S.mode === 'school' ? 's' : 'p';

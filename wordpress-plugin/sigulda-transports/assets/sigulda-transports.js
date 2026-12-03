@@ -362,9 +362,11 @@
     L.tileLayer(tileUrl, { maxZoom: 18, className: 'sig-tr-tiles', attribution: esc(CFG.tileAttribution || '© OpenStreetMap') }).addTo(map);
     netLayer = L.layerGroup().addTo(map);
     routeLayer = L.layerGroup().addTo(map);
+    // Kad lietotājs sāk tuvināt vai pārvietot karti, instrukcija saraujas vienā rindā, lai neaizsedz karti.
+    map.on('zoomstart movestart', function () { var g = $('sig-tr-pick-guide'); if (g && picking && g.dataset.ready) g.classList.add('is-compact'); });
     map.on('click', function (e) {
       if (!picking) return;
-      picking = false; $('sig-tr-map').classList.remove('is-picking');
+      stopPick();
       showNear([e.latlng.lat, e.latlng.lng], 0, 'map');
     });
     map.on('popupopen', function (e) {
@@ -643,15 +645,44 @@
       '<p class="sig-tr-near-note">Lai atļautu automātisku noteikšanu: pārlūka iestatījumos atļaujiet šai vietnei piekļuvi atrašanās vietai (iPhone: Iestatījumi → Privātums → Atrašanās vietas pakalpojumi → Safari vietnes).</p>';
     box.hidden = false;
   }
+  // Norādīšana kartē: virs kartes instrukcija ar soļiem un "Atcelt".
+  function pickGuide(show) {
+    var box = root.querySelector('.sig-tr-map-box'), g = $('sig-tr-pick-guide');
+    if (box) box.classList.toggle('is-picking-box', !!show);
+    if (!show) { if (g) g.remove(); return; }
+    if (g || !box) return;
+    g = document.createElement('div');
+    g.id = 'sig-tr-pick-guide'; g.className = 'sig-tr-pick-guide'; g.setAttribute('role', 'status');
+    g.innerHTML = '<div class="sig-tr-pick-title">Norādiet, kur atrodaties</div>' +
+      '<ol class="sig-tr-pick-steps">' +
+      '<li>Pietuviniet karti savai apkaimei: ar <strong>+</strong> pogu vai ar diviem pirkstiem.</li>' +
+      '<li>Pieskarieties kartē vietai, kur esat (mājām, ielai vai krustojumam).</li>' +
+      '<li>Zem kartes parādīsies tuvākās pieturas un nākamie reisi.</li></ol>' +
+      '<div class="sig-tr-pick-short">Pieskarieties vietai, kur esat</div>' +
+      '<button type="button" class="sig-tr-pick-cancel" data-pick-cancel>Atcelt</button>';
+    box.style.position = 'relative';
+    box.appendChild(g);
+    g.querySelector('[data-pick-cancel]').addEventListener('click', stopPick);
+  }
+  function stopPick() {
+    picking = false;
+    $('sig-tr-map').classList.remove('is-picking');
+    pickGuide(false);
+  }
   function startPick() {
     if (!map) return;
     picking = true;
     if (isMobileLayout()) setMob('map');
     $('sig-tr-map').classList.add('is-picking');
     $('sig-tr-near').hidden = true;
+    map.closePopup();
+    pickGuide(true);
+    if (meLayer) { meLayer.remove(); meLayer = null; }
+    map.setView([57.153, 24.855], 12);
     map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
-    toast('Pieskarieties kartē vietai, kur atrodaties');
+    setTimeout(function () { var g = $('sig-tr-pick-guide'); if (g) g.dataset.ready = '1'; }, 800);
   }
+  document.addEventListener('keydown', function (e) { if (picking && e.key === 'Escape') stopPick(); });
   function showNear(me, acc, how) {
     var box = $('sig-tr-near');
       var key = S.mode === 'school' ? 's' : 'p';

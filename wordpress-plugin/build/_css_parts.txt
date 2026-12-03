@@ -482,3 +482,15 @@
     #sigulda-transport-app .sig-tr-near-act .sig-tr-btn-outline { padding:7px 12px; }
     #sig-tr-map.is-picking, #sig-tr-map.is-picking .leaflet-interactive { cursor:crosshair; }
     #sig-tr-map.is-picking { outline:3px solid var(--sig-orange); outline-offset:-3px; }
+    #sigulda-transport-app .sig-tr-pick-guide { position:absolute; z-index:1000; left:12px; right:12px; top:12px; background:#fff; border:2px solid var(--sig-orange); border-radius:12px; padding:12px 14px 12px; box-shadow:0 6px 20px rgba(70,50,41,.18); font-size:13px; line-height:1.45; color:var(--sig-brown); pointer-events:auto; }
+    #sigulda-transport-app .sig-tr-pick-title { font-weight:800; font-size:14px; margin:0 0 6px; padding-right:70px; }
+    #sigulda-transport-app .sig-tr-pick-steps { margin:0; padding-left:20px; }
+    #sigulda-transport-app .sig-tr-pick-steps li { margin:2px 0; }
+    #sigulda-transport-app .sig-tr-pick-cancel { position:absolute; top:10px; right:10px; font:inherit; font-size:12px; font-weight:700; padding:5px 10px; border-radius:99px; border:1px solid var(--sig-border); background:#fff; color:var(--sig-brown); cursor:pointer; }
+    #sigulda-transport-app .sig-tr-pick-cancel:hover { border-color:var(--sig-orange); }
+    #sigulda-transport-app .sig-tr-map-box.is-picking-box .leaflet-top { top:auto; bottom:28px; }
+    #sigulda-transport-app .sig-tr-pick-short { display:none; font-weight:700; padding-right:70px; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact { padding:8px 12px; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-title, #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-steps { display:none; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-short { display:block; }
+    #sigulda-transport-app .sig-tr-pick-guide.is-compact .sig-tr-pick-cancel { top:5px; }
