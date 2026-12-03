@@ -615,11 +615,26 @@
     map.closePopup();
     pickGuide(true);
     if (meLayer) { meLayer.remove(); meLayer = null; }
+    if (walkLayer) { walkLayer.remove(); walkLayer = null; }
     map.setView([57.153, 24.855], 12);
     map.getContainer().scrollIntoView({ behavior: 'smooth', block: 'center' });
     setTimeout(function () { var g = $('sig-tr-pick-guide'); if (g) g.dataset.ready = '1'; }, 800);
   }
   document.addEventListener('keydown', function (e) { if (picking && e.key === 'Escape') stopPick(); });
+  // Ceļš kājām līdz pieturai: zila raustīta līnija (taisnē). Ceļu tīkla maršrutam vajadzīgs kājāmgājēju
+  // maršrutēšanas serviss (sk. README) - tad šeit tiek zīmēta tā atgrieztā līnija.
+  var lastMe = null, walkLayer = null;
+  function walkTo(sid) {
+    if (!map || !lastMe || !STOP[sid]) return;
+    var st = [STOP[sid].la, STOP[sid].lo], d = distM(lastMe, st);
+    if (walkLayer) walkLayer.remove();
+    walkLayer = L.layerGroup([
+      L.polyline([lastMe, st], { color: '#ffffff', weight: 8, opacity: 0.9, interactive: false }),
+      L.polyline([lastMe, st], { color: '#2563eb', weight: 4, opacity: 0.95, dashArray: '2 9', lineCap: 'round' })
+        .bindTooltip('Līdz pieturai „' + esc(STOP[sid].n) + '” ~' + (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km') + ' taisnē · ~' + Math.max(1, Math.round(d * 1.3 / 80)) + ' min kājām', { sticky: true })
+    ]).addTo(map);
+    root.querySelectorAll('#sig-tr-near li').forEach(function (li) { var b = li.querySelector('[data-near-map]'); li.classList.toggle('is-walk', !!b && +b.getAttribute('data-near-map') === sid); });
+  }
   function showNear(me, acc, how) {
     var box = $('sig-tr-near');
       var key = S.mode === 'school' ? 's' : 'p';
@@ -638,8 +653,8 @@
             '<div class="sig-tr-near-next">' + (n.length ? n.map(function (y) {
               return '<button type="button" class="sig-tr-near-trip" data-open="' + esc(y.r.id) + '|' + y.di + '"><strong>' + y.t + '</strong> ' + (y.r.kind === 'school' ? esc(y.r.area + ' ' + y.r.num) : 'Nr. ' + esc(y.r.num)) + '</button>';
             }).join('') : '<span class="sig-tr-near-none">' + (marks() ? 'pēc ' + S.ref + ' reisu nav' : 'izvēlētajās dienās reisu nav') + '</span>') + '</div>' +
-            '<div class="sig-tr-near-act"><button type="button" data-near-map="' + x.st.id + '">Kartē ›</button><button type="button" data-near-from="' + esc(x.st.n) + '">Braukt no šejienes</button></div></li>';
-        }).join('') + '</ol><p class="sig-tr-near-note">Atrašanās vieta tiek izmantota tikai jūsu pārlūkprogrammā un netiek nosūtīta vai saglabāta.</p>';
+            '<div class="sig-tr-near-act"><button type="button" data-near-map="' + x.st.id + '">Ceļš kartē ›</button><button type="button" data-near-from="' + esc(x.st.n) + '">Braukt no šejienes</button></div></li>';
+        }).join('') + '</ol><div class="sig-tr-near-walk"><svg width="26" height="6" aria-hidden="true"><line x1="2" y1="3" x2="24" y2="3" stroke="#2563eb" stroke-width="4" stroke-dasharray="2 6" stroke-linecap="round"/></svg>Zilā līnija kartē - virziens līdz izceltajai pieturai (taisnē, nevis pa ielām)</div><p class="sig-tr-near-note">Atrašanās vieta tiek izmantota tikai jūsu pārlūkprogrammā un netiek nosūtīta vai saglabāta.</p>';
       box.hidden = false;
       if (map) {
         if (meLayer) meLayer.remove();
@@ -647,6 +662,8 @@
           L.circle(me, { radius: acc || 1, color: '#2563eb', weight: acc ? 1 : 0, fillOpacity: acc ? 0.08 : 0, interactive: false }),
           L.circleMarker(me, { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Jūs esat šeit')
         ]).addTo(map);
+        lastMe = me;
+        walkTo(near[0].st.id);
         if (isMobileLayout()) setMob('map');
         map.fitBounds(L.latLngBounds([me].concat(near.slice(0, 3).map(function (x) { return [x.st.la, x.st.lo]; }))), { padding: [40, 40], maxZoom: 16 });
       }
@@ -669,8 +686,8 @@
     var b;
     if ((b = e.target.closest('[data-near-pick]'))) { startPick(); return; }
     if ((b = e.target.closest('[data-near-list]'))) { nearBox.hidden = true; if (isMobileLayout()) setMob('list'); var sel = $('sig-tr-from'); sel.scrollIntoView({ behavior: 'smooth', block: 'center' }); sel.focus(); return; }
-    if ((b = e.target.closest('[data-near-close]'))) { nearBox.hidden = true; if (meLayer) { meLayer.remove(); meLayer = null; } return; }
-    if ((b = e.target.closest('[data-near-map]'))) { showStopOnMap(+b.getAttribute('data-near-map')); return; }
+    if ((b = e.target.closest('[data-near-close]'))) { nearBox.hidden = true; if (meLayer) { meLayer.remove(); meLayer = null; } if (walkLayer) { walkLayer.remove(); walkLayer = null; } lastMe = null; return; }
+    if ((b = e.target.closest('[data-near-map]'))) { var sid = +b.getAttribute('data-near-map'); walkTo(sid); showStopOnMap(sid); if (lastMe && map) map.fitBounds(L.latLngBounds([lastMe, [STOP[sid].la, STOP[sid].lo]]), { padding: [50, 50], maxZoom: 17 }); return; }
     if ((b = e.target.closest('[data-open]'))) { var p = b.getAttribute('data-open').split('|'); openRoute(p[0], +p[1]); return; }
     if ((b = e.target.closest('[data-near-from]'))) {
       var n = b.getAttribute('data-near-from'), sel = $('sig-tr-from');
